@@ -1,0 +1,18 @@
+server:
+  port: ${CORE_PORT:8080}
+  address: ${CORE_BIND:127.0.0.1}
+spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-unknown-properties: true
+    mapper:
+      allow-coercion-of-scalars: false
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/meridian}
+    username: ${DATABASE_USER:meridian}
+    password: ${DATABASE_PASSWORD:meridian}
+meridian:
+  provider-url: ${PROVIDER_URL:http://127.0.0.1:8081}
+  provider-secret: ${PROVIDER_SECRET:local-simulation-secret}
+  provider-timeout-ms: ${PROVIDER_TIMEOUT_MS:1500}

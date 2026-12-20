@@ -1,0 +1,38 @@
+services:
+  database:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: meridian
+      POSTGRES_USER: meridian
+      POSTGRES_PASSWORD: meridian
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meridian -d meridian"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - financial-data:/var/lib/postgresql/data
+  financial-core:
+    build: ../../services/financial-core
+    environment:
+      DATABASE_URL: jdbc:postgresql://database:5432/meridian
+      PROVIDER_URL: http://provider-gateway:8081
+      PROVIDER_SECRET: ${PROVIDER_SECRET:-local-simulation-secret}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      database:
+        condition: service_healthy
+  provider-gateway:
+    build: ../../services/provider-gateway
+    environment:
+      CALLBACK_URL: http://financial-core:8080/internal/v1/provider-callbacks
+      PROVIDER_SECRET: ${PROVIDER_SECRET:-local-simulation-secret}
+      PROVIDER_STATE_FILE: /state/processor.json
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - processor-data:/state
+volumes:
+  financial-data:
+  processor-data:

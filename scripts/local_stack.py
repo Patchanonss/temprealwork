@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Run the native development stack in the foreground with persistent local data."""
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = (ROOT / os.getenv("MERIDIAN_LOCAL_STATE", ".local")).resolve()
+DATABASE = STATE / "postgres"
+DB_PORT = os.getenv("LOCAL_DB_PORT", "15432")
+CORE_PORT = os.getenv("CORE_PORT", "8080")
+PROVIDER_PORT = os.getenv("LOCAL_PROVIDER_PORT", "8081")
+
+
+def run(*command, **kwargs):
+    return subprocess.run(command, cwd=ROOT, check=True, **kwargs)
+
+
+def healthy(url, processes):
+    for _ in range(60):
+        for process in processes:
+            if process.poll() is not None:
+                raise RuntimeError(f"Service exited with code {process.returncode}")
+        try:
+            with urllib.request.urlopen(url, timeout=1) as response:
+                if response.status == 200:
+                    return
+        except OSError:
+            pass
+        time.sleep(1)
+    raise RuntimeError(f"Service did not become ready: {url}")
+
+
+def start_database():
+    if not (DATABASE / "PG_VERSION").exists():
+        run("initdb", "-D", str(DATABASE), "-U", "meridian", "-A", "trust",
+            "--no-locale", "-E", "UTF8")
+    status = subprocess.run(("pg_ctl", "-D", str(DATABASE), "status"),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if status.returncode == 0:
+        raise RuntimeError("The local database is already running. Stop that stack first.")
+    run("pg_ctl", "-D", str(DATABASE), "-l", str(STATE / "postgres.log"),
+        "-o", f"-p {DB_PORT} -h 127.0.0.1 -k /tmp", "-w", "start")
+
+
+def ensure_database():
+    base = ("psql", "-h", "127.0.0.1", "-p", DB_PORT, "-U", "meridian")
+    result = run(*base, "-d", "postgres", "-Atc",
+                 "SELECT 1 FROM pg_database WHERE datname='meridian'", capture_output=True, text=True)
+    if result.stdout.strip() != "1":
+        run("createdb", "-h", "127.0.0.1", "-p", DB_PORT, "-U", "meridian", "meridian")
+
+
+def launch():
+    STATE.mkdir(parents=True, exist_ok=True)
+    run("make", "build")
+    processes = []
+    started_database = False
+    try:
+        start_database()
+        started_database = True
+        ensure_database()
+        environment = os.environ.copy()
+        environment.setdefault("PROVIDER_SECRET", "local-simulation-secret")
+        environment.update({
+            "DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian",
+            "DATABASE_USER": "meridian",
+            "CORE_PORT": CORE_PORT,
+            "PROVIDER_BIND": f"127.0.0.1:{PROVIDER_PORT}",
+            "PROVIDER_URL": f"http://127.0.0.1:{PROVIDER_PORT}",
+            "CALLBACK_URL": f"http://127.0.0.1:{CORE_PORT}/internal/v1/provider-callbacks",
+            "PROVIDER_STATE_FILE": str(STATE / "provider-state.json"),
+        })
+        processes.append(subprocess.Popen([str(ROOT / ".local" / "provider-gateway")], cwd=ROOT, env=environment))
+        processes.append(subprocess.Popen(["java", "-jar", "services/financial-core/target/financial-core-0.1.0.jar"],
+                                          cwd=ROOT, env=environment))
+        healthy(f"http://127.0.0.1:{CORE_PORT}/health", processes)
+        healthy(f"http://127.0.0.1:{PROVIDER_PORT}/health", processes)
+        print("Meridian Pay is ready. Press Ctrl+C to stop.", flush=True)
+        while all(process.poll() is None for process in processes):
+            time.sleep(1)
+        raise RuntimeError("A service exited unexpectedly")
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+        for process in processes:
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        if started_database:
+            run("pg_ctl", "-D", str(DATABASE), "-m", "fast", "-w", "stop")
+
+
+def stop(_signum, _frame):
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        launch()
+    except KeyboardInterrupt:
+        pass

@@ -1,0 +1,221 @@
+openapi: 3.0.3
+info:
+  title: Meridian financial core
+  version: 0.1.0
+  description: Simulated development API. Merchant identifiers are supplied by the caller.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /health:
+    get:
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: UP}
+  /v1/merchants/{merchantId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    post:
+      summary: Create a payment intent
+      description: Repeating the same merchant key and request returns the original creation snapshot with status 201. Reuse with a different request returns 409.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor, currency]
+              properties:
+                amountMinor: {type: integer, format: int64, minimum: 1, example: 1000}
+                currency: {type: string, pattern: '^[A-Z]{3}$', example: USD}
+                scenario: {$ref: '#/components/schemas/Scenario'}
+      responses:
+        '201': {$ref: '#/components/responses/Payment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      summary: Get a payment belonging to a merchant
+      responses:
+        '200': {$ref: '#/components/responses/Payment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payments/{id}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+    post:
+      summary: Authorize the payment amount
+      description: Retry an unknown provider outcome with the same key. A decline returns a payment in DECLINED status.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': {$ref: '#/components/responses/Payment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payments/{id}/capture:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+    post:
+      summary: Capture an authorization once
+      description: A partial or full capture is final. Retrying with the same key and amount returns the original result.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor]
+              properties:
+                amountMinor: {type: integer, format: int64, minimum: 1, example: 600}
+      responses:
+        '200': {$ref: '#/components/responses/Payment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payments/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+    post:
+      summary: Cancel a created or authorized payment
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': {$ref: '#/components/responses/Payment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payments/{id}/journal:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      summary: List balanced journal entries for a payment
+      responses:
+        '200':
+          description: Journal entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/JournalEntry'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /internal/v1/provider-callbacks:
+    post:
+      summary: Apply an authenticated provider result
+      description: Duplicate matching outcomes return the original command result. Conflicting outcomes are rejected.
+      parameters:
+        - $ref: '#/components/parameters/ProviderSecret'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProviderResult'}
+      responses:
+        '200': {$ref: '#/components/responses/Payment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    Merchant:
+      in: path
+      name: merchantId
+      required: true
+      schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,100}$'}
+    PaymentId:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Nonblank key scoped to the merchant across all command types.
+      schema: {type: string, maxLength: 200}
+    ProviderSecret:
+      in: header
+      name: X-Provider-Secret
+      required: true
+      schema: {type: string}
+  schemas:
+    Scenario:
+      type: string
+      enum: [APPROVE, DECLINE, TIMEOUT_ONCE, DUPLICATE_CALLBACK]
+      default: APPROVE
+    Payment:
+      type: object
+      required: [id, merchantId, amountMinor, currency, scenario, status, authorizedMinor, capturedMinor]
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string, example: merchant_123}
+        amountMinor: {type: integer, format: int64, example: 1000}
+        currency: {type: string, example: USD}
+        scenario: {$ref: '#/components/schemas/Scenario'}
+        status: {type: string, enum: [CREATED, AUTHORIZED, CAPTURED, CANCELED, DECLINED]}
+        authorizedMinor: {type: integer, format: int64}
+        capturedMinor: {type: integer, format: int64}
+    ProviderResult:
+      type: object
+      required: [commandId, paymentId, operation, amountMinor, currency, outcome]
+      properties:
+        commandId: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        operation: {type: string, enum: [AUTHORIZE, CAPTURE, CANCEL]}
+        amountMinor: {type: integer, format: int64, minimum: 0}
+        currency: {type: string, example: USD}
+        outcome: {type: string, enum: [APPROVED, DECLINED]}
+    JournalEntry:
+      type: object
+      required: [id, paymentId, currency, postings]
+      properties:
+        id: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        currency: {type: string, example: USD}
+        postings:
+          type: array
+          items:
+            type: object
+            required: [account, side, amountMinor]
+            properties:
+              account: {type: string, example: PROCESSOR_RECEIVABLE}
+              side: {type: string, enum: [DEBIT, CREDIT]}
+              amountMinor: {type: integer, format: int64, minimum: 1}
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, example: idempotency_conflict}
+        message: {type: string}
+  responses:
+    Payment:
+      description: Payment snapshot
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Payment'}
+    Error:
+      description: Request or business error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}

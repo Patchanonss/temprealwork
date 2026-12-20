@@ -1,0 +1,82 @@
+openapi: 3.0.3
+info:
+  title: Meridian simulated provider gateway
+  version: 0.1.0
+  description: Internal simulation interface used by the financial core.
+servers:
+  - url: http://127.0.0.1:8081
+paths:
+  /health:
+    get:
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: UP}
+  /internal/v1/operations:
+    post:
+      summary: Execute or replay a simulated provider operation
+      description: The command ID identifies the operation. Repeating the same command returns its persisted result. TIMEOUT_ONCE returns 503 on the initial authorization after persisting the result. DUPLICATE_CALLBACK sends two identical results to the configured core callback before returning.
+      parameters:
+        - in: header
+          name: X-Provider-Secret
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Operation'}
+      responses:
+        '200':
+          description: Persisted provider result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  schemas:
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [commandId, paymentId, operation, amountMinor, currency, scenario]
+      properties:
+        commandId: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        operation: {type: string, enum: [AUTHORIZE, CAPTURE, CANCEL]}
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Positive for authorize and capture, zero for cancel.
+          example: 1000
+        currency: {type: string, pattern: '^[A-Z]{3}$', example: USD}
+        scenario: {type: string, enum: [APPROVE, DECLINE, TIMEOUT_ONCE, DUPLICATE_CALLBACK]}
+    Result:
+      type: object
+      required: [commandId, paymentId, operation, amountMinor, currency, outcome]
+      properties:
+        commandId: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        operation: {type: string, enum: [AUTHORIZE, CAPTURE, CANCEL]}
+        amountMinor: {type: integer, format: int64}
+        currency: {type: string, example: USD}
+        outcome: {type: string, enum: [APPROVED, DECLINED]}
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code: {type: string, example: operation_conflict}
+  responses:
+    Error:
+      description: Invalid request, conflicting state, authentication failure or temporary failure
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
