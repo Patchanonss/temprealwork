@@ -27,6 +27,7 @@ func New(p *processor.Processor, secret, callbackURL string) http.Handler {
 		respond(w, http.StatusOK, map[string]string{"status": "UP"})
 	})
 	mux.HandleFunc("POST /internal/v1/operations", s.operation)
+	mux.HandleFunc("POST /internal/v1/transfers", s.transfer)
 	return mux
 }
 

@@ -67,3 +67,9 @@ These ranges guide planning. Each release must build and run locally, exercise i
 The executable payment foundation is the first repository increment. It includes the Java financial core, Go provider simulator, PostgreSQL migrations, payment lifecycle endpoints, transactional journals, idempotency, callback handling, recovery, contracts and automated tests.
 
 The estimated Phase 1 size range remains a growth target. Additional payment-foundation capabilities for later increments include multiple provider adapters and routing rules, multiple capture policies, reversals, authorization expiry, merchant payment search and operational replay tools. Each addition should preserve the existing command identity, accounting and recovery guarantees.
+
+## Phase 2 implementation status
+
+The initial Phase 2 increment adds merchant profiles, review history, hashed API keys, organization membership, one-use login challenges, short-lived sessions and role-based access, refund allocation, pending and available balance calculations, settlement batches with fees, beneficiaries, payout approval and execution, reservations and recovery of external transfers. New movement journals coexist with original payment journals and preserve the Phase 1 migration history.
+
+Additional scope for the Phase 2 size target includes granular access policies, verification documents, onboarding requirements by country, provider fee statements, payout schedules and more payment instrument and settlement policies.

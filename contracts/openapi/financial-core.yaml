@@ -1,13 +1,17 @@
 openapi: 3.0.3
 info:
   title: Meridian financial core
-  version: 0.1.0
-  description: Simulated development API. Merchant identifiers are supplied by the caller.
+  version: 0.2.0
+  description: Merchant payment API. Use a merchant API key or member session. The local compatibility setting permits anonymous Phase 1 payment requests for unregistered merchants.
 servers:
   - url: http://127.0.0.1:8080
+security:
+  - MerchantBearer: []
+  - {}
 paths:
   /health:
     get:
+      security: []
       responses:
         '200':
           description: Service is running
@@ -121,6 +125,7 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
   /internal/v1/provider-callbacks:
     post:
+      security: []
       summary: Apply an authenticated provider result
       description: Duplicate matching outcomes return the original command result. Conflicting outcomes are rejected.
       parameters:
@@ -137,6 +142,8 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
 components:
+  securitySchemes:
+    MerchantBearer: {type: http, scheme: bearer, description: Merchant API key or member session token}
   parameters:
     Merchant:
       in: path

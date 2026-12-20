@@ -17,6 +17,9 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://database:5432/meridian
       PROVIDER_URL: http://provider-gateway:8081
+      OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
+      LEGACY_MERCHANT_ACCESS: ${LEGACY_MERCHANT_ACCESS:-true}
+      SETTLEMENT_DELAY_SECONDS: ${SETTLEMENT_DELAY_SECONDS:-0}
       PROVIDER_SECRET: ${PROVIDER_SECRET:-local-simulation-secret}
     ports:
       - "127.0.0.1:8080:8080"

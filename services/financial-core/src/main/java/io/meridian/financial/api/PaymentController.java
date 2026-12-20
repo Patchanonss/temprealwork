@@ -3,6 +3,7 @@ package io.meridian.financial.api;
 import io.meridian.financial.application.PaymentService;
 import io.meridian.financial.domain.JournalEntry;
 import io.meridian.financial.domain.Payment;
+import io.meridian.financial.merchant.MerchantAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,6 +19,7 @@ public class PaymentController {
 
     public PaymentController(PaymentService payments) { this.payments = payments; }
 
+    @MerchantAccess(write=true, legacy=true)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Payment create(@PathVariable String merchantId, @RequestHeader("Idempotency-Key") String key,
@@ -25,29 +27,34 @@ public class PaymentController {
         return payments.create(merchantId, key, request.amountMinor(), request.currency(), request.scenario());
     }
 
+    @MerchantAccess(legacy=true)
     @GetMapping("/{id}")
     public Payment get(@PathVariable String merchantId, @PathVariable UUID id) {
         return payments.get(merchantId, id);
     }
 
+    @MerchantAccess(write=true, legacy=true)
     @PostMapping("/{id}/authorize")
     public Payment authorize(@PathVariable String merchantId, @PathVariable UUID id,
                              @RequestHeader("Idempotency-Key") String key) {
         return payments.execute(merchantId, key, id, Payment.Operation.AUTHORIZE, null);
     }
 
+    @MerchantAccess(write=true, legacy=true)
     @PostMapping("/{id}/capture")
     public Payment capture(@PathVariable String merchantId, @PathVariable UUID id,
                            @RequestHeader("Idempotency-Key") String key, @RequestBody CaptureRequest request) {
         return payments.execute(merchantId, key, id, Payment.Operation.CAPTURE, request.amountMinor());
     }
 
+    @MerchantAccess(write=true, legacy=true)
     @PostMapping("/{id}/cancel")
     public Payment cancel(@PathVariable String merchantId, @PathVariable UUID id,
                           @RequestHeader("Idempotency-Key") String key) {
         return payments.execute(merchantId, key, id, Payment.Operation.CANCEL, null);
     }
 
+    @MerchantAccess(legacy=true)
     @GetMapping("/{id}/journal")
     public List<JournalEntry> journal(@PathVariable String merchantId, @PathVariable UUID id) {
         return payments.journal(merchantId, id);

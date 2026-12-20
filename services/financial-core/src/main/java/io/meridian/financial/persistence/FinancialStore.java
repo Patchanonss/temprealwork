@@ -70,6 +70,13 @@ public class FinancialStore {
         return first("SELECT * FROM payment_command WHERE id=?", commandMapper(), id);
     }
 
+    public boolean movementKeyExists(String merchant, String key) {
+        return Boolean.TRUE.equals(sql.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM money_movement WHERE merchant_id=? AND idempotency_key=?)
+                    OR EXISTS(SELECT 1 FROM beneficiary WHERE merchant_id=? AND idempotency_key=?)
+                """, Boolean.class, merchant, key, merchant, key));
+    }
+
     public boolean hasPending(UUID paymentId) {
         return Boolean.TRUE.equals(sql.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM payment_command WHERE payment_id=? AND state='PENDING')", Boolean.class, paymentId));

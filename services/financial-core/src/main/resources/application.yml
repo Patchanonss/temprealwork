@@ -13,6 +13,11 @@ spring:
     username: ${DATABASE_USER:meridian}
     password: ${DATABASE_PASSWORD:meridian}
 meridian:
+  ops-secret: ${OPS_SECRET:local-ops-secret}
+  legacy-merchant-access: ${LEGACY_MERCHANT_ACCESS:false}
+  challenge-ttl-seconds: ${CHALLENGE_TTL_SECONDS:600}
+  session-ttl-seconds: ${SESSION_TTL_SECONDS:3600}
+  settlement-delay-seconds: ${SETTLEMENT_DELAY_SECONDS:0}
   provider-url: ${PROVIDER_URL:http://127.0.0.1:8081}
   provider-secret: ${PROVIDER_SECRET:local-simulation-secret}
   provider-timeout-ms: ${PROVIDER_TIMEOUT_MS:1500}

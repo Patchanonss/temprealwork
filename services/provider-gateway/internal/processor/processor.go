@@ -36,12 +36,15 @@ type Record struct {
 type Payment struct {
 	Currency        string `json:"currency"`
 	AuthorizedMinor int64  `json:"authorizedMinor"`
+	CapturedMinor   int64  `json:"capturedMinor,omitempty"`
+	RefundedMinor   int64  `json:"refundedMinor,omitempty"`
 	Status          string `json:"status"`
 }
 
 type snapshot struct {
-	Commands map[string]Record  `json:"commands"`
-	Payments map[string]Payment `json:"payments"`
+	Commands  map[string]Record         `json:"commands"`
+	Payments  map[string]Payment        `json:"payments"`
+	Transfers map[string]TransferRecord `json:"transfers,omitempty"`
 }
 
 type Processor struct {
@@ -59,7 +62,7 @@ var (
 )
 
 func Open(path string) (*Processor, error) {
-	p := &Processor{path: path, state: snapshot{Commands: make(map[string]Record), Payments: make(map[string]Payment)}}
+	p := &Processor{path: path, state: snapshot{Commands: make(map[string]Record), Payments: make(map[string]Payment), Transfers: make(map[string]TransferRecord)}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return p, nil
@@ -72,6 +75,19 @@ func Open(path string) (*Processor, error) {
 	}
 	if p.state.Commands == nil || p.state.Payments == nil {
 		return nil, errors.New("invalid processor state")
+	}
+	if p.state.Transfers == nil {
+		p.state.Transfers = make(map[string]TransferRecord)
+	}
+	// Phase 1 snapshots recorded captured amounts in completed command results.
+	for _, command := range p.state.Commands {
+		if command.Request.Operation == "CAPTURE" && command.Result.Outcome == "APPROVED" {
+			payment := p.state.Payments[command.Request.PaymentID]
+			if payment.CapturedMinor == 0 {
+				payment.CapturedMinor = command.Request.AmountMinor
+				p.state.Payments[command.Request.PaymentID] = payment
+			}
+		}
 	}
 	return p, nil
 }
@@ -134,6 +150,7 @@ func (p *Processor) Execute(req Request) (Result, error) {
 			return Result{}, ErrConflict
 		}
 		next.Status = "CAPTURED"
+		next.CapturedMinor = req.AmountMinor
 	case "CANCEL":
 		if !exists || current.Status != "AUTHORIZED" || current.Currency != req.Currency {
 			return Result{}, ErrConflict

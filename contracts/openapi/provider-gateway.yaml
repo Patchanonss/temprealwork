@@ -41,8 +41,55 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /internal/v1/transfers:
+    post:
+      summary: Execute or replay a simulated refund or payout
+      description: A movement ID identifies a transfer. Identical retries return its persisted outcome, while a changed request with the same ID returns 409. DECLINE returns a declined outcome. TIMEOUT_ONCE persists an approved outcome and returns 503 on the first attempt, then returns the outcome on retry, including after restart.
+      parameters:
+        - in: header
+          name: X-Provider-Secret
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Transfer'}
+      responses:
+        '200':
+          description: Persisted transfer result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferResult'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   schemas:
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [movementId, type, amountMinor, currency, scenario]
+      description: A refund requires paymentId and a null or omitted beneficiaryReference. A payout requires beneficiaryReference and a null or omitted paymentId.
+      properties:
+        movementId: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid, nullable: true}
+        beneficiaryReference: {type: string, minLength: 1, maxLength: 100, nullable: true}
+        type: {type: string, enum: [REFUND, PAYOUT]}
+        amountMinor: {type: integer, format: int64, minimum: 1, example: 500}
+        currency: {type: string, pattern: '^[A-Z]{3}$', example: USD}
+        scenario: {type: string, enum: [APPROVE, DECLINE, TIMEOUT_ONCE]}
+    TransferResult:
+      type: object
+      required: [movementId, paymentId, type, amountMinor, currency, outcome]
+      properties:
+        movementId: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid, nullable: true}
+        type: {type: string, enum: [REFUND, PAYOUT]}
+        amountMinor: {type: integer, format: int64, minimum: 1}
+        currency: {type: string, pattern: '^[A-Z]{3}$', example: USD}
+        outcome: {type: string, enum: [APPROVED, DECLINED]}
     Operation:
       type: object
       additionalProperties: false

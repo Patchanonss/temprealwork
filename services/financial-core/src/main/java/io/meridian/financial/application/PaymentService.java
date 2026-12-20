@@ -41,6 +41,9 @@ public class PaymentService {
         String fingerprint = "CREATE:" + amount + ":" + currency + ":" + selectedScenario;
         return transactions.execute(tx -> {
             store.lockKey(merchant, key);
+            if (store.movementKeyExists(merchant,key)) {
+                throw new DomainException("idempotency_conflict", "Idempotency key already used for a different request", 409);
+            }
             var existing = store.command(merchant, key);
             if (existing.isPresent()) return replay(existing.get(), fingerprint).result();
             Payment payment = new Payment(UUID.randomUUID(), merchant, amount, currency, selectedScenario,
@@ -68,6 +71,9 @@ public class PaymentService {
         String fingerprint = operation.name() + ":" + id + ":" + amount;
         PaymentCommand command = transactions.execute(tx -> {
             store.lockKey(merchant, key);
+            if (store.movementKeyExists(merchant,key)) {
+                throw new DomainException("idempotency_conflict", "Idempotency key already used for a different request", 409);
+            }
             var existing = store.command(merchant, key);
             if (existing.isPresent()) return replay(existing.get(), fingerprint);
             Payment payment = owned(merchant, id, true);

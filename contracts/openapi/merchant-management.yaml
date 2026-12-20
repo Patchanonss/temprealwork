@@ -1,0 +1,174 @@
+openapi: 3.0.3
+info:
+  title: Merchant management
+  version: 0.2.0
+  description: Operations endpoints for onboarding, reviews and merchant API keys.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - OpsSecret: []
+paths:
+  /ops/v1/merchants:
+    post:
+      summary: Create a draft merchant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [merchantId, legalName, country]
+              properties:
+                merchantId: {type: string, pattern: '^[A-Za-z0-9_-]{1,100}$'}
+                legalName: {type: string, maxLength: 200}
+                country: {type: string, description: ISO country code, example: US}
+      responses:
+        '201': {$ref: '#/components/responses/Merchant'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/Merchant'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - in: path
+        name: action
+        required: true
+        schema: {type: string, enum: [submit, approve, reject, suspend, resume]}
+    post:
+      summary: Transition merchant status
+      description: Submit moves DRAFT to SUBMITTED. Approve or reject a submitted merchant. Suspend an active merchant or resume a suspended merchant.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 500, nullable: true}
+      responses:
+        '200': {$ref: '#/components/responses/Merchant'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reviews:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      responses:
+        '200':
+          description: Merchant review history
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: object}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/api-keys:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      responses:
+        '200':
+          description: Key metadata without secret tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Key'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    post:
+      summary: Issue an API key for an active merchant
+      description: The token is returned at issuance and is used as a bearer token for merchant endpoints.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              properties:
+                name: {type: string, maxLength: 100}
+                role: {$ref: '#/components/schemas/Role'}
+      responses:
+        '201':
+          description: Issued key and token
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Key'
+                  - type: object
+                    required: [token]
+                    properties:
+                      token: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/api-keys/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      responses:
+        '204': {description: Key revoked}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    OpsSecret: {type: apiKey, in: header, name: X-Ops-Secret}
+  parameters:
+    Merchant:
+      in: path
+      name: merchantId
+      required: true
+      schema: {type: string}
+  schemas:
+    Role: {type: string, enum: [ADMIN, PAYMENTS, READ_ONLY]}
+    Key:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        name: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        createdAt: {type: string, format: date-time}
+        revokedAt: {type: string, format: date-time, nullable: true}
+    Merchant:
+      type: object
+      properties:
+        merchantId: {type: string}
+        legalName: {type: string}
+        country: {type: string}
+        status: {type: string, enum: [DRAFT, SUBMITTED, ACTIVE, REJECTED, SUSPENDED]}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    Error:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+  responses:
+    Merchant:
+      description: Merchant
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Merchant'}
+    Error:
+      description: Request, authorization or state error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}

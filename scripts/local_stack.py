@@ -65,6 +65,8 @@ def launch():
         ensure_database()
         environment = os.environ.copy()
         environment.setdefault("PROVIDER_SECRET", "local-simulation-secret")
+        environment.setdefault("OPS_SECRET", "local-ops-secret")
+        environment.setdefault("LEGACY_MERCHANT_ACCESS", "true")
         environment.update({
             "DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian",
             "DATABASE_USER": "meridian",

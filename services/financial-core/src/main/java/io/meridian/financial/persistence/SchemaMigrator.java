@@ -17,7 +17,11 @@ public class SchemaMigrator {
             "V001__financial_core.sql",
             "V002__ledger_and_command_integrity.sql",
             "V003__command_recovery.sql",
-            "V004__capture_accounting_integrity.sql");
+            "V004__capture_accounting_integrity.sql",
+            "V005__merchant_lifecycle.sql",
+            "V006__money_movement.sql",
+            "V007__movement_invariants.sql",
+            "V008__merchant_identity_sessions.sql");
     private final DataSource dataSource;
 
     public SchemaMigrator(DataSource dataSource) {

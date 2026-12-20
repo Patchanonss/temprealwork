@@ -1,0 +1,313 @@
+openapi: 3.0.3
+info:
+  title: Merchant money movement
+  version: 0.2.0
+  description: Merchant balance, refund, settlement and payout operations in the simulation.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - MerchantBearer: []
+paths:
+  /v1/merchants/{merchantId}/balances/{currency}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - in: path
+        name: currency
+        required: true
+        schema: {$ref: '#/components/schemas/Currency'}
+    get:
+      summary: Get merchant balance in a currency
+      description: Available funds are shown after reservations. Reserved funds include pending refunds against available funds and requested, approved or pending payouts.
+      responses:
+        '200':
+          description: Balance
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Balance'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payments/{id}/refunds:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: List refunds for a payment
+      responses:
+        '200': {$ref: '#/components/responses/Movements'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Refund part or all of a captured payment
+      description: ADMIN or PAYMENTS role required. Repeating a completed request returns its initial result. A pending outcome can be retried using the same key.
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor]
+              properties:
+                amountMinor: {$ref: '#/components/schemas/Amount'}
+                scenario: {$ref: '#/components/schemas/Scenario'}
+      responses:
+        '200': {$ref: '#/components/responses/Movement'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/movements/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Get current movement status
+      responses:
+        '200': {$ref: '#/components/responses/Movement'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/movements/{id}/journal:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: List movement journal entries
+      responses:
+        '200':
+          description: Journal entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Journal'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/beneficiaries:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      responses:
+        '200':
+          description: Beneficiaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Beneficiary'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Create a beneficiary
+      description: ADMIN role required. Repeating a matching key and body returns the existing beneficiary.
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, bankReference, currency]
+              properties:
+                name: {type: string, maxLength: 150}
+                bankReference: {type: string, maxLength: 100}
+                currency: {$ref: '#/components/schemas/Currency'}
+      responses:
+        '201':
+          description: Beneficiary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Beneficiary'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/payouts:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': {$ref: '#/components/responses/Movements'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Request a payout and reserve funds
+      description: ADMIN role required. Replay returns the original REQUESTED response, even when the payout has subsequently changed state.
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [beneficiaryId, amountMinor]
+              properties:
+                beneficiaryId: {type: string, format: uuid}
+                amountMinor: {$ref: '#/components/schemas/Amount'}
+                scenario: {$ref: '#/components/schemas/Scenario'}
+      responses:
+        '201': {$ref: '#/components/responses/Movement'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/settlements:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': {$ref: '#/components/responses/Movements'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/settlements/{id}/items:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: List captured payments included in a settlement
+      responses:
+        '200':
+          description: Net payment proceeds after preceding refunds
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    paymentId: {type: string, format: uuid}
+                    amountMinor: {$ref: '#/components/schemas/Amount'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/settlements:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    post:
+      security:
+        - OpsSecret: []
+      summary: Settle eligible captured payments
+      description: Fee is deducted from gross net-of-refund proceeds. Payment ID order does not affect replay identity. A payment can belong to only one settlement.
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currency, paymentIds]
+              properties:
+                currency: {$ref: '#/components/schemas/Currency'}
+                paymentIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  uniqueItems: true
+                  items: {type: string, format: uuid}
+                feeMinor: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200': {$ref: '#/components/responses/Movement'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/payouts/{id}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+      - in: path
+        name: action
+        required: true
+        schema: {type: string, enum: [approve, reject, execute]}
+    post:
+      security:
+        - OpsSecret: []
+      summary: Approve, reject or execute a payout
+      description: Execution may return 503 while its outcome is unknown. Retry execution to resolve the same provider operation.
+      responses:
+        '200': {$ref: '#/components/responses/Movement'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    MerchantBearer: {type: http, scheme: bearer, description: Merchant API key or member session token}
+    OpsSecret: {type: apiKey, in: header, name: X-Ops-Secret}
+  parameters:
+    Merchant:
+      in: path
+      name: merchantId
+      required: true
+      schema: {type: string}
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+    Key:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Merchant-scoped across payment commands, beneficiaries and movements. Reusing a key for a different request returns 409.
+      schema: {type: string, maxLength: 200}
+    Limit:
+      in: query
+      name: limit
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+  schemas:
+    Currency: {type: string, pattern: '^[A-Z]{3}$', example: USD}
+    Amount: {type: integer, format: int64, minimum: 1}
+    Scenario: {type: string, enum: [APPROVE, DECLINE, TIMEOUT_ONCE], default: APPROVE}
+    Balance:
+      type: object
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        pendingMinor: {type: integer}
+        availableMinor: {type: integer}
+        reservedMinor: {type: integer}
+    Movement:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        type: {type: string, enum: [REFUND, SETTLEMENT, PAYOUT]}
+        status: {type: string, enum: [REQUESTED, APPROVED, PENDING, COMPLETED, DECLINED, REJECTED]}
+        paymentId: {type: string, format: uuid, nullable: true}
+        beneficiaryId: {type: string, format: uuid, nullable: true}
+        currency: {$ref: '#/components/schemas/Currency'}
+        amountMinor: {$ref: '#/components/schemas/Amount'}
+        feeMinor: {type: integer, format: int64}
+        scenario: {$ref: '#/components/schemas/Scenario'}
+        createdAt: {type: string, format: date-time}
+    Beneficiary:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        name: {type: string}
+        bankReference: {type: string}
+        currency: {$ref: '#/components/schemas/Currency'}
+        createdAt: {type: string, format: date-time}
+    Journal:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid, nullable: true}
+        currency: {$ref: '#/components/schemas/Currency'}
+        postings:
+          type: array
+          items:
+            type: object
+            properties:
+              account: {type: string}
+              side: {type: string, enum: [DEBIT, CREDIT]}
+              amountMinor: {$ref: '#/components/schemas/Amount'}
+    Error:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+  responses:
+    Movement:
+      description: Movement
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Movement'}
+    Movements:
+      description: Movements
+      content:
+        application/json:
+          schema:
+            type: array
+            items: {$ref: '#/components/schemas/Movement'}
+    Error:
+      description: Invalid request, authentication failure, conflicting state or unavailable provider
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}

@@ -101,4 +101,4 @@ The processor state file stores the original operation requests and outcomes usi
 | Provider state file | .local/provider-state.json |
 | Provider callback URL | http://127.0.0.1:8080/internal/v1/provider-callbacks |
 
-The merchant API currently trusts the caller-supplied merchant identifier in its URL. Merchant authentication, account onboarding and role permissions belong to Phase 2. The provider inter-service secret is configurable for local simulation.
+The Phase 1 payment example uses the local launcher's compatibility option for unregistered merchant IDs. Registered merchants use the Phase 2 authentication workflow described in [the Phase 2 runbook](phase2.md). The provider inter-service secret is configurable for local simulation.

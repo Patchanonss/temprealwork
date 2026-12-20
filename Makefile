@@ -35,12 +35,14 @@ local:
 
 integration:
 	python3 tests/end-to-end/phase1_test.py -v
+	python3 tests/end-to-end/phase2_test.py -v
 
 database-test:
-	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql
+	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql -f tests/database/movement_constraints.sql
 
 compose-database-test:
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/ledger_constraints.sql
+	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/movement_constraints.sql
 
 loc:
 	python3 scripts/count_loc.py
