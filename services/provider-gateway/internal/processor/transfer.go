@@ -1,8 +1,12 @@
 package processor
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 type TransferRequest struct {
+	MerchantID           string  `json:"merchantId,omitempty"`
 	MovementID           string  `json:"movementId"`
 	PaymentID            *string `json:"paymentId"`
 	BeneficiaryReference *string `json:"beneficiaryReference"`
@@ -22,8 +26,9 @@ type TransferResult struct {
 }
 
 type TransferRecord struct {
-	Request TransferRequest `json:"request"`
-	Result  TransferResult  `json:"result"`
+	RecordedAt time.Time       `json:"recordedAt,omitempty"`
+	Request    TransferRequest `json:"request"`
+	Result     TransferResult  `json:"result"`
 }
 
 func copyString(value *string) *string {
@@ -47,13 +52,13 @@ func samePointer(a, b *string) bool {
 }
 
 func sameTransfer(a, b TransferRequest) bool {
-	return a.MovementID == b.MovementID && samePointer(a.PaymentID, b.PaymentID) &&
+	return (a.MerchantID == "" || a.MerchantID == b.MerchantID) && a.MovementID == b.MovementID && samePointer(a.PaymentID, b.PaymentID) &&
 		samePointer(a.BeneficiaryReference, b.BeneficiaryReference) && a.Type == b.Type &&
 		a.AmountMinor == b.AmountMinor && a.Currency == b.Currency && a.Scenario == b.Scenario
 }
 
 func validateTransfer(req TransferRequest) error {
-	if !uuidPattern.MatchString(req.MovementID) || !currencyPattern.MatchString(req.Currency) || req.AmountMinor <= 0 {
+	if (req.MerchantID != "" && !merchantPattern.MatchString(req.MerchantID)) || !uuidPattern.MatchString(req.MovementID) || !currencyPattern.MatchString(req.Currency) || req.AmountMinor <= 0 {
 		return ErrInvalid
 	}
 	switch req.Scenario {
@@ -99,6 +104,7 @@ func (p *Processor) Transfer(req TransferRequest) (TransferResult, error) {
 	if req.Type == "REFUND" {
 		current, ok := p.state.Payments[*req.PaymentID]
 		if !ok || current.Status != "CAPTURED" || current.Currency != req.Currency ||
+			(current.MerchantID != "" && current.MerchantID != req.MerchantID) ||
 			req.AmountMinor > current.CapturedMinor-current.RefundedMinor {
 			return TransferResult{}, ErrConflict
 		}
@@ -112,7 +118,7 @@ func (p *Processor) Transfer(req TransferRequest) (TransferResult, error) {
 		AmountMinor: req.AmountMinor, Currency: req.Currency, Outcome: outcome}
 	req.PaymentID = copyString(req.PaymentID)
 	req.BeneficiaryReference = copyString(req.BeneficiaryReference)
-	p.state.Transfers[req.MovementID] = TransferRecord{Request: req, Result: copyResult(result)}
+	p.state.Transfers[req.MovementID] = TransferRecord{Request: req, Result: copyResult(result), RecordedAt: time.Now().UTC()}
 	if err := p.save(); err != nil {
 		delete(p.state.Transfers, req.MovementID)
 		if req.Type == "REFUND" {

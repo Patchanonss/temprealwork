@@ -17,7 +17,7 @@ paths:
         schema: {$ref: '#/components/schemas/Currency'}
     get:
       summary: Get merchant balance in a currency
-      description: Available funds are shown after reservations. Reserved funds include pending refunds against available funds and requested, approved or pending payouts.
+      description: Available funds are shown after reservations and outstanding dispute debt. Reserved funds include pending refunds against available funds and requested, approved or pending payouts.
       responses:
         '200':
           description: Balance
@@ -251,6 +251,7 @@ components:
         pendingMinor: {type: integer}
         availableMinor: {type: integer}
         reservedMinor: {type: integer}
+        outstandingDisputeDebtMinor: {type: integer}
     Movement:
       type: object
       properties:

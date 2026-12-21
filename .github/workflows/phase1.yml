@@ -26,7 +26,7 @@ jobs:
       - name: Wait for services
         run: |
           for attempt in $(seq 1 90); do
-            if curl --fail --silent http://127.0.0.1:8080/health && curl --fail --silent http://127.0.0.1:8081/health; then
+            if curl --fail --silent http://127.0.0.1:8080/health && curl --fail --silent http://127.0.0.1:8081/health && curl --fail --silent http://127.0.0.1:8082/health; then
               exit 0
             fi
             sleep 2

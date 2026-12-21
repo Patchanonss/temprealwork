@@ -28,6 +28,7 @@ func New(p *processor.Processor, secret, callbackURL string) http.Handler {
 	})
 	mux.HandleFunc("POST /internal/v1/operations", s.operation)
 	mux.HandleFunc("POST /internal/v1/transfers", s.transfer)
+	mux.HandleFunc("GET /internal/v1/statements/{merchantId}", s.statement)
 	return mux
 }
 

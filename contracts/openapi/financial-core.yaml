@@ -43,6 +43,8 @@ paths:
       responses:
         '201': {$ref: '#/components/responses/Payment'}
         '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
   /v1/merchants/{merchantId}/payments/{id}:
     parameters:
@@ -53,6 +55,8 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Payment'}
         '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
   /v1/merchants/{merchantId}/payments/{id}/authorize:
     parameters:
@@ -60,12 +64,14 @@ paths:
       - $ref: '#/components/parameters/PaymentId'
     post:
       summary: Authorize the payment amount
-      description: Retry an unknown provider outcome with the same key. A decline returns a payment in DECLINED status.
+      description: Risk policy can require manual review or block authorization before the provider call. Retry after approval using the same key. Retry an unknown provider outcome with the same key. A decline returns a payment in DECLINED status.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200': {$ref: '#/components/responses/Payment'}
         '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
@@ -90,6 +96,8 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Payment'}
         '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
@@ -104,6 +112,8 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Payment'}
         '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
@@ -122,6 +132,8 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/JournalEntry'}
         '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
   /internal/v1/provider-callbacks:
     post:

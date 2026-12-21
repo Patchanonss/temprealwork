@@ -3,6 +3,8 @@ package io.meridian.financial.application;
 import io.meridian.financial.domain.*;
 import io.meridian.financial.persistence.FinancialStore;
 import io.meridian.financial.provider.ProviderClient;
+import io.meridian.financial.risk.RiskAssessment;
+import io.meridian.financial.risk.RiskService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -17,11 +19,14 @@ public class PaymentService {
     private final FinancialStore store;
     private final TransactionTemplate transactions;
     private final ProviderClient provider;
+    private final RiskService risk;
+    private record AuthorizationAttempt(PaymentCommand command,RiskAssessment denied) {}
 
-    public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider) {
+    public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider, RiskService risk) {
         this.store = store;
         this.transactions = transactions;
         this.provider = provider;
+        this.risk = risk;
     }
 
     public Payment create(String merchant, String key, long amount, String currency, String scenario) {
@@ -69,23 +74,28 @@ public class PaymentService {
     public Payment execute(String merchant, String key, UUID id, Payment.Operation operation, Long amount) {
         validateIdentity(merchant, key);
         String fingerprint = operation.name() + ":" + id + ":" + amount;
-        PaymentCommand command = transactions.execute(tx -> {
+        AuthorizationAttempt attempt = transactions.execute(tx -> {
             store.lockKey(merchant, key);
             if (store.movementKeyExists(merchant,key)) {
                 throw new DomainException("idempotency_conflict", "Idempotency key already used for a different request", 409);
             }
             var existing = store.command(merchant, key);
-            if (existing.isPresent()) return replay(existing.get(), fingerprint);
+            if (existing.isPresent()) return new AuthorizationAttempt(replay(existing.get(), fingerprint),null);
             Payment payment = owned(merchant, id, true);
             if (store.hasPending(id)) {
                 throw new DomainException("command_in_progress", "Another financial command is pending", 409);
             }
             long commandAmount = payment.validate(operation, amount);
+            if (operation==Payment.Operation.AUTHORIZE) {
+                RiskAssessment assessment=risk.assess(payment);
+                if (!assessment.permitted()) return new AuthorizationAttempt(null,assessment);
+            }
             PaymentCommand c = pending(merchant, key, id, operation, fingerprint, commandAmount);
             store.insert(c);
-            return c;
+            return new AuthorizationAttempt(c,null);
         });
-        return resume(command);
+        if (attempt.denied()!=null) throw attempt.denied().denied();
+        return resume(attempt.command());
     }
 
     public Payment resume(PaymentCommand command) {

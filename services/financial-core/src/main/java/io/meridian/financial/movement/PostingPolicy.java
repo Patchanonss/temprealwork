@@ -18,6 +18,7 @@ public final class PostingPolicy {
 
     public static String pending(String merchant) { return "MERCHANT_PAYABLE:" + merchant; }
     public static String available(String merchant) { return "MERCHANT_AVAILABLE:" + merchant; }
+    public static String disputeDebt(String merchant) { return "MERCHANT_DISPUTE_RECEIVABLE:" + merchant; }
 
     public static JournalEntry refund(Movement m, String liability) {
         return new JournalEntry(UUID.randomUUID(), m.paymentId(), m.currency(), List.of(
@@ -31,12 +32,17 @@ public final class PostingPolicy {
                 new JournalEntry.Posting(CASH, CREDIT, m.amountMinor())));
     }
 
-    public static JournalEntry settlement(Movement m) {
+    public static JournalEntry settlement(Movement m) { return settlement(m,0); }
+
+    public static JournalEntry settlement(Movement m,long debtRecovery) {
         List<JournalEntry.Posting> postings = new ArrayList<>();
         postings.add(new JournalEntry.Posting(CASH, DEBIT, m.amountMinor()));
         postings.add(new JournalEntry.Posting(RECEIVABLE, CREDIT, m.amountMinor()));
         postings.add(new JournalEntry.Posting(pending(m.merchantId()), DEBIT, m.amountMinor()));
         long net = m.amountMinor() - m.feeMinor();
+        if (debtRecovery<0 || debtRecovery>net) throw new IllegalArgumentException("Invalid debt recovery");
+        if (debtRecovery>0) postings.add(new JournalEntry.Posting(disputeDebt(m.merchantId()), CREDIT, debtRecovery));
+        net-=debtRecovery;
         if (net > 0) postings.add(new JournalEntry.Posting(available(m.merchantId()), CREDIT, net));
         if (m.feeMinor() > 0) postings.add(new JournalEntry.Posting(FEE_REVENUE, CREDIT, m.feeMinor()));
         return new JournalEntry(UUID.randomUUID(), null, m.currency(), postings);

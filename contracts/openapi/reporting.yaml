@@ -1,0 +1,138 @@
+openapi: 3.0.3
+info:
+  title: Financial statements and dashboard
+  version: 0.3.0
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /v1/merchants/{merchantId}/reports/statement:
+    parameters: &periodParameters
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Currency'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+    get:
+      summary: Get a page of posted financial activity
+      description: The period includes from and excludes to. Opening and closing figures are posted balances. Totals cover the whole period and the cursor pages through items.
+      security: [{MerchantBearer: []}]
+      parameters:
+        - in: query
+          name: cursor
+          schema: {type: string}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 10000, default: 200}
+      responses:
+        '200':
+          description: Statement page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Statement'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/reports/statement.csv:
+    servers:
+      - url: http://127.0.0.1:8082
+    parameters: *periodParameters
+    get:
+      summary: Download a bounded statement export
+      description: The export contains up to 10000 rows. A larger report returns 422 and requires a shorter period.
+      security: [{MerchantBearer: []}]
+      responses:
+        '200':
+          description: CSV with journal_id, reference, type, payment_id, currency, amount_minor, fee_minor and occurred_at columns
+          content:
+            text/csv:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reports/dashboard:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Currency'
+    get:
+      summary: Get current balances and operational queue counts
+      security: [{OpsSecret: []}]
+      responses:
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dashboard'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    MerchantBearer: {type: http, scheme: bearer, description: Merchant API key or member session}
+    OpsSecret: {type: apiKey, in: header, name: X-Ops-Secret}
+  parameters:
+    Merchant: {name: merchantId, in: path, required: true, schema: {type: string}}
+    Currency: {name: currency, in: query, required: true, schema: {type: string, pattern: '^[A-Z]{3}$'}}
+    From: {name: from, in: query, required: true, description: Inclusive timestamp, schema: {type: string, format: date-time}}
+    To: {name: to, in: query, required: true, description: Exclusive timestamp, schema: {type: string, format: date-time}}
+  schemas:
+    Activity:
+      type: object
+      properties:
+        journalId: {type: string, format: uuid}
+        reference: {type: string, format: uuid}
+        type: {type: string, enum: [CAPTURE, REFUND, PAYOUT, SETTLEMENT, CHARGEBACK, REVERSAL]}
+        amountMinor: {type: integer, format: int64}
+        feeMinor: {type: integer, format: int64}
+        occurredAt: {type: string, format: date-time}
+        paymentId: {type: string, format: uuid, nullable: true}
+    PostedBalance:
+      type: object
+      properties:
+        pendingMinor: {type: integer}
+        availableMinor: {type: integer}
+        disputeDebtMinor: {type: integer}
+    Balance:
+      type: object
+      properties:
+        currency: {type: string}
+        pendingMinor: {type: integer}
+        availableMinor: {type: integer}
+        reservedMinor: {type: integer}
+        outstandingDisputeDebtMinor: {type: integer}
+    Statement:
+      type: object
+      properties:
+        merchantId: {type: string}
+        currency: {type: string}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        items: {type: array, items: {$ref: '#/components/schemas/Activity'}}
+        totals:
+          type: array
+          items:
+            type: object
+            properties:
+              type: {type: string}
+              count: {type: integer, format: int64}
+              amountMinor: {type: integer}
+              feeMinor: {type: integer}
+        opening: {$ref: '#/components/schemas/PostedBalance'}
+        closing: {$ref: '#/components/schemas/PostedBalance'}
+        nextCursor: {type: string, nullable: true}
+    Dashboard:
+      type: object
+      properties:
+        merchantId: {type: string}
+        currency: {type: string}
+        balance: {$ref: '#/components/schemas/Balance'}
+        counts:
+          type: object
+          properties:
+            riskReviews: {type: integer, format: int64}
+            openDisputes: {type: integer, format: int64}
+            overdueDisputes: {type: integer, format: int64}
+            reconciliationExceptions: {type: integer, format: int64}
+            pendingMovements: {type: integer, format: int64}
+  responses:
+    Error:
+      description: Invalid request, authentication failure, conflict, or upstream failure
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: {type: string}
+              message: {type: string}

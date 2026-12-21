@@ -13,6 +13,7 @@ DATABASE = STATE / "postgres"
 DB_PORT = os.getenv("LOCAL_DB_PORT", "15432")
 CORE_PORT = os.getenv("CORE_PORT", "8080")
 PROVIDER_PORT = os.getenv("LOCAL_PROVIDER_PORT", "8081")
+REPORTING_PORT = os.getenv("LOCAL_REPORTING_PORT", "8082")
 
 
 def run(*command, **kwargs):
@@ -75,12 +76,16 @@ def launch():
             "PROVIDER_URL": f"http://127.0.0.1:{PROVIDER_PORT}",
             "CALLBACK_URL": f"http://127.0.0.1:{CORE_PORT}/internal/v1/provider-callbacks",
             "PROVIDER_STATE_FILE": str(STATE / "provider-state.json"),
+            "FINANCIAL_CORE_URL": f"http://127.0.0.1:{CORE_PORT}",
+            "REPORTING_BIND": f"127.0.0.1:{REPORTING_PORT}",
         })
         processes.append(subprocess.Popen([str(ROOT / ".local" / "provider-gateway")], cwd=ROOT, env=environment))
         processes.append(subprocess.Popen(["java", "-jar", "services/financial-core/target/financial-core-0.1.0.jar"],
                                           cwd=ROOT, env=environment))
+        processes.append(subprocess.Popen([str(ROOT / ".local" / "reporting-worker")], cwd=ROOT, env=environment))
         healthy(f"http://127.0.0.1:{CORE_PORT}/health", processes)
         healthy(f"http://127.0.0.1:{PROVIDER_PORT}/health", processes)
+        healthy(f"http://127.0.0.1:{REPORTING_PORT}/health", processes)
         print("Meridian Pay is ready. Press Ctrl+C to stop.", flush=True)
         while all(process.poll() is None for process in processes):
             time.sleep(1)

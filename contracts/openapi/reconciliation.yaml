@@ -1,0 +1,222 @@
+openapi: 3.0.3
+info:
+  title: Reconciliation operations
+  version: 0.3.0
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - OpsSecret: []
+paths:
+  /ops/v1/merchants/{merchantId}/reconciliation-runs:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      summary: List reconciliation runs
+      parameters:
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Runs
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Run'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Import a provider statement
+      description: Provider reference is merchant-scoped. Repeating matching content returns the existing run. A changed statement under the same reference returns 409. Omitted types include all activity types.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [providerReference, currency, from, to, lines]
+              properties:
+                providerReference: {type: string, maxLength: 150}
+                currency: {$ref: '#/components/schemas/Currency'}
+                from: {$ref: '#/components/schemas/Timestamp'}
+                to: {$ref: '#/components/schemas/Timestamp'}
+                types:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: {$ref: '#/components/schemas/ActivityType'}
+                lines:
+                  type: array
+                  maxItems: 10000
+                  items: {$ref: '#/components/schemas/Line'}
+      responses:
+        '201': {$ref: '#/components/responses/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/from-provider:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Currency'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+    post:
+      summary: Fetch and import a simulated provider statement
+      responses:
+        '201': {$ref: '#/components/responses/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/{id}/lines:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      responses:
+        '200':
+          description: Imported statement lines
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ImportedLine'}}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/{id}/exceptions:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+    get:
+      responses:
+        '200':
+          description: Exceptions
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Exception'}}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/{id}/exceptions/{exceptionId}/investigate:
+    parameters: &exceptionParameters
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ExceptionId'
+    post:
+      summary: Start investigating an open exception
+      requestBody: &reviewBody
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Review'}
+      responses: &exceptionResponses
+        '200':
+          description: Exception
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Exception'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/{id}/exceptions/{exceptionId}/resolve:
+    parameters: *exceptionParameters
+    post:
+      summary: Resolve an investigated exception
+      description: An optional correction journal must belong to the same merchant and currency.
+      requestBody: *reviewBody
+      responses: *exceptionResponses
+  /ops/v1/merchants/{merchantId}/reconciliation-runs/{id}/exceptions/{exceptionId}/history:
+    parameters: *exceptionParameters
+    get:
+      responses:
+        '200':
+          description: Exception review history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string, format: uuid}
+                    status: {type: string, enum: [OPEN, INVESTIGATING, RESOLVED]}
+                    reason: {type: string}
+                    createdAt: {$ref: '#/components/schemas/Timestamp'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    OpsSecret: {type: apiKey, in: header, name: X-Ops-Secret}
+  parameters:
+    Merchant: {name: merchantId, in: path, required: true, schema: {type: string}}
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    ExceptionId: {name: exceptionId, in: path, required: true, schema: {type: string, format: uuid}}
+    Currency: {name: currency, in: query, required: true, schema: {$ref: '#/components/schemas/Currency'}}
+    From: {name: from, in: query, required: true, schema: {$ref: '#/components/schemas/Timestamp'}}
+    To: {name: to, in: query, required: true, schema: {$ref: '#/components/schemas/Timestamp'}}
+  schemas:
+    Currency: {type: string, pattern: '^[A-Z]{3}$'}
+    Timestamp: {type: string, format: date-time}
+    ActivityType: {type: string, enum: [CAPTURE, REFUND, PAYOUT, SETTLEMENT, CHARGEBACK, REVERSAL]}
+    Line:
+      type: object
+      required: [lineId, type, reference, amountMinor, feeMinor]
+      properties:
+        lineId: {type: string, maxLength: 150}
+        type: {$ref: '#/components/schemas/ActivityType'}
+        reference: {type: string, format: uuid}
+        amountMinor: {type: integer, format: int64, minimum: 0}
+        feeMinor: {type: integer, format: int64, minimum: 0}
+    ImportedLine:
+      allOf:
+        - $ref: '#/components/schemas/Line'
+        - type: object
+          properties:
+            id: {type: string, format: uuid}
+            matchedJournalId: {type: string, format: uuid, nullable: true}
+            status: {type: string, enum: [MATCHED, EXCEPTION]}
+    Run:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        providerReference: {type: string}
+        currency: {$ref: '#/components/schemas/Currency'}
+        from: {$ref: '#/components/schemas/Timestamp'}
+        to: {$ref: '#/components/schemas/Timestamp'}
+        status: {type: string, enum: [MATCHED, EXCEPTIONS, RESOLVED]}
+        expectedCount: {type: integer}
+        lineCount: {type: integer}
+        exceptionCount: {type: integer}
+        unresolvedCount: {type: integer}
+        createdAt: {$ref: '#/components/schemas/Timestamp'}
+    Exception:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        runId: {type: string, format: uuid}
+        lineId: {type: string, format: uuid, nullable: true}
+        reference: {type: string, format: uuid}
+        activityType: {$ref: '#/components/schemas/ActivityType'}
+        type: {type: string, enum: [UNKNOWN_REFERENCE, DUPLICATE_REFERENCE, AMOUNT_MISMATCH, FEE_MISMATCH, MISSING_PROVIDER]}
+        status: {type: string, enum: [OPEN, INVESTIGATING, RESOLVED]}
+        expectedMinor: {type: integer, format: int64, nullable: true}
+        actualMinor: {type: integer, format: int64, nullable: true}
+        reason: {type: string, nullable: true}
+        resolutionJournalId: {type: string, format: uuid, nullable: true}
+        createdAt: {$ref: '#/components/schemas/Timestamp'}
+        updatedAt: {$ref: '#/components/schemas/Timestamp'}
+    Review:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, maxLength: 500}
+        resolutionJournalId: {type: string, format: uuid, nullable: true}
+  responses:
+    Run:
+      description: Reconciliation run
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Run'}
+    Error:
+      description: Invalid request, authentication failure, conflict, or provider failure
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: {type: string}
+              message: {type: string}

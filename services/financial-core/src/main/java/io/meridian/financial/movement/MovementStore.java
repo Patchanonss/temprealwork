@@ -91,8 +91,8 @@ public class MovementStore {
                 """,movementMapper(),limit);
     }
 
-    public long refundedIncludingPending(UUID paymentId) {
-        return amount("SELECT COALESCE(SUM(amount_minor),0) FROM money_movement WHERE payment_id=? AND type='REFUND' AND status IN ('PENDING','COMPLETED')",paymentId);
+    public long allocatedAgainstCapture(UUID paymentId) {
+        return amount("SELECT COALESCE(SUM(amount_minor),0)+active_disputed_minor(?) FROM money_movement WHERE payment_id=? AND type='REFUND' AND status IN ('PENDING','COMPLETED')",paymentId,paymentId);
     }
 
     public boolean pendingRefund(UUID paymentId) {
@@ -162,11 +162,13 @@ public class MovementStore {
                     WHERE merchant_id=? AND currency=? AND liability_account=?
                         AND status IN ('REQUESTED','APPROVED','PENDING')
                 )
-                SELECT pending,available-reserved AS available,reserved FROM totals,holds
+                SELECT pending,GREATEST(0,available-reserved-merchant_dispute_debt(?,?)) AS available,
+                    reserved,merchant_dispute_debt(?,?) AS debt FROM totals,holds
                 """,(rs,n)->new Balance(currency,rs.getBigDecimal("pending").toBigIntegerExact(),
-                rs.getBigDecimal("available").toBigIntegerExact(),rs.getBigDecimal("reserved").toBigIntegerExact()),
+                rs.getBigDecimal("available").toBigIntegerExact(),rs.getBigDecimal("reserved").toBigIntegerExact(),
+                rs.getBigDecimal("debt").toBigIntegerExact()),
                 PostingPolicy.pending(merchant),PostingPolicy.available(merchant),currency,
-                PostingPolicy.pending(merchant),PostingPolicy.available(merchant),merchant,currency,PostingPolicy.available(merchant));
+                PostingPolicy.pending(merchant),PostingPolicy.available(merchant),merchant,currency,PostingPolicy.available(merchant),merchant,currency,merchant,currency);
     }
 
     public void journal(JournalEntry entry, UUID movementId) {

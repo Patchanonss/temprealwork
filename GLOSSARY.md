@@ -53,3 +53,17 @@ Shared business language for the payment platform and the teams that operate it.
 **Login challenge** — A short-lived credential that can be exchanged once for a merchant session.
 
 **Merchant session** — A revocable, time-limited credential representing an active member of a merchant.
+
+## Financial operations
+
+**Risk assessment** — A payment-level decision that permits, blocks or sends authorization for manual review under a merchant risk policy.
+
+**Chargeback** — A provider-initiated return of captured funds that creates a dispute and associated financial postings.
+
+**Dispute receivable** — The amount owed by a merchant when a chargeback cannot be funded from unreserved available proceeds.
+
+**Provider statement** — A collection of provider-reported financial outcomes for a merchant, currency and period.
+
+**Reconciliation run** — A recorded comparison of provider statement lines against internal posted financial activity.
+
+**Evidence deadline** — The last point at which evidence may be submitted for an open dispute.

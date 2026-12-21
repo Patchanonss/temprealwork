@@ -36,6 +36,14 @@ services:
       - "127.0.0.1:8081:8081"
     volumes:
       - processor-data:/state
+  reporting-worker:
+    build: ../../services/reporting-worker
+    environment:
+      FINANCIAL_CORE_URL: http://financial-core:8080
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      - financial-core
 volumes:
   financial-data:
   processor-data:

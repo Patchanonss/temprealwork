@@ -21,7 +21,11 @@ public class SchemaMigrator {
             "V005__merchant_lifecycle.sql",
             "V006__money_movement.sql",
             "V007__movement_invariants.sql",
-            "V008__merchant_identity_sessions.sql");
+            "V008__merchant_identity_sessions.sql",
+            "V009__risk_review.sql",
+            "V010__dispute_accounting.sql",
+            "V011__reconciliation_and_reporting.sql",
+            "V012__reconciliation_source_scope.sql");
     private final DataSource dataSource;
 
     public SchemaMigrator(DataSource dataSource) {

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Meridian simulated provider gateway
-  version: 0.1.0
+  version: 0.3.0
   description: Internal simulation interface used by the financial core.
 servers:
   - url: http://127.0.0.1:8081
@@ -65,14 +65,72 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /internal/v1/statements/{merchantId}:
+    get:
+      summary: Export persisted processor activity
+      description: Includes approved captures, refunds and payouts in the requested period. Older records without merchant attribution are excluded.
+      parameters:
+        - in: path
+          name: merchantId
+          required: true
+          schema: {type: string}
+        - in: header
+          name: X-Provider-Secret
+          required: true
+          schema: {type: string}
+        - in: query
+          name: currency
+          required: true
+          schema: {type: string, pattern: '^[A-Z]{3}$'}
+        - in: query
+          name: from
+          required: true
+          schema: {type: string, format: date-time}
+        - in: query
+          name: to
+          required: true
+          schema: {type: string, format: date-time}
+      responses:
+        '200':
+          description: Provider statement with deterministic reference
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProviderStatement'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   schemas:
+    ProviderStatement:
+      type: object
+      required: [merchantId, providerReference, currency, from, to, types, lines]
+      properties:
+        merchantId: {type: string}
+        providerReference: {type: string}
+        currency: {type: string}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        types:
+          type: array
+          items: {type: string, enum: [CAPTURE, REFUND, PAYOUT]}
+        lines:
+          type: array
+          items:
+            type: object
+            required: [lineId, type, reference, amountMinor, feeMinor]
+            properties:
+              lineId: {type: string}
+              type: {type: string, enum: [CAPTURE, REFUND, PAYOUT]}
+              reference: {type: string, format: uuid}
+              amountMinor: {type: integer, format: int64}
+              feeMinor: {type: integer, format: int64}
     Transfer:
       type: object
       additionalProperties: false
       required: [movementId, type, amountMinor, currency, scenario]
       description: A refund requires paymentId and a null or omitted beneficiaryReference. A payout requires beneficiaryReference and a null or omitted paymentId.
       properties:
+        merchantId: {type: string}
         movementId: {type: string, format: uuid}
         paymentId: {type: string, format: uuid, nullable: true}
         beneficiaryReference: {type: string, minLength: 1, maxLength: 100, nullable: true}
@@ -95,6 +153,7 @@ components:
       additionalProperties: false
       required: [commandId, paymentId, operation, amountMinor, currency, scenario]
       properties:
+        merchantId: {type: string}
         commandId: {type: string, format: uuid}
         paymentId: {type: string, format: uuid}
         operation: {type: string, enum: [AUTHORIZE, CAPTURE, CANCEL]}

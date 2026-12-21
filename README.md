@@ -11,16 +11,16 @@ Merchants accept payments, manage balances, issue refunds, receive payouts, and 
 - Support local development with simulated payment providers and synthetic data.
 - Create a workspace for cross-domain feature development, debugging, code review, and repository navigation.
 
-## Current release — Phase 2 merchant lifecycle and money movement
+## Current release — Phase 3 financial operations
 
-Java financial-core owns merchant onboarding, API keys, member sessions, payment state, refunds, settlements, balances, payouts, command recovery, balanced journals and financial events in PostgreSQL. The Go provider-gateway simulates payment processing and external refunds and payouts.
+Java financial-core owns merchant onboarding, API keys, member sessions, payment state, refunds, settlements, balances, payouts, command recovery, balanced journals and financial events in PostgreSQL. The Go provider-gateway simulates payment processing and external refunds and payouts. Phase 3 adds risk review, chargebacks, reconciliation, merchant statements and a separate Go reporting worker.
 
 ```sh
 make up
 make integration
 ```
 
-For a native installation with Java, Go, Maven and PostgreSQL, use `make local`. The local services listen on ports 8080 and 8081. See the [Phase 1 runbook](docs/runbooks/phase1.md) for native setup and the [Phase 2 runbook](docs/runbooks/phase2.md) for onboarding, refunds, settlement, payouts and recovery. Use `make test` for language-specific tests and `make loc` to measure maintained code.
+For a native installation with Java, Go, Maven and PostgreSQL, use `make local`. The local services listen on ports 8080, 8081 and 8082. See the [Phase 1 runbook](docs/runbooks/phase1.md) for native setup and the [Phase 2 runbook](docs/runbooks/phase2.md) for onboarding, refunds, settlement, payouts and recovery. See the [Phase 3 runbook](docs/runbooks/phase3.md) for operational workflows. Use `make test` for language-specific tests and `make loc` to measure maintained code.
 
 ## Documentation
 
@@ -32,7 +32,12 @@ For a native installation with Java, Go, Maven and PostgreSQL, use `make local`.
 - [Merchant identity API](contracts/openapi/merchant-identity.yaml)
 - [Money movement API](contracts/openapi/money-movement.yaml)
 - [Provider-gateway API](contracts/openapi/provider-gateway.yaml)
+- [Risk API](contracts/openapi/risk.yaml)
+- [Dispute API](contracts/openapi/disputes.yaml)
+- [Reconciliation API](contracts/openapi/reconciliation.yaml)
+- [Reporting API](contracts/openapi/reporting.yaml)
 - [Financial transaction decision](docs/adr/0001-transactional-financial-core.md)
 - [Merchant funding decision](docs/adr/0002-merchant-funding-and-reservations.md)
+- [Dispute and reconciliation decision](docs/adr/0003-dispute-debt-and-reconciliation.md)
 
 The long-term target is 300,000–500,000 lines of maintained code using Java and Go. Phase releases are measured against their functional acceptance criteria and approximate cumulative size ranges.

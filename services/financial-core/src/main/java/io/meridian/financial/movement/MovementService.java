@@ -81,7 +81,7 @@ public class MovementService {
             store.lockFunds(merchant,snapshot.currency());
             Payment captured=payment(merchant,paymentId,true);
             if (captured.status()!=Payment.Status.CAPTURED) throw new DomainException("invalid_payment_status","Payment must be captured",409);
-            long remaining=captured.capturedMinor()-store.refundedIncludingPending(paymentId);
+            long remaining=captured.capturedMinor()-store.allocatedAgainstCapture(paymentId);
             if (amount>remaining) throw new DomainException("refund_limit","Refund exceeds remaining captured funds",409);
             String liability=PostingPolicy.pending(merchant);
             if (store.settled(paymentId)) {
@@ -121,7 +121,7 @@ public class MovementService {
                         || store.pendingRefund(id) || !store.captureEligible(id,settlementDelay)) {
                     throw new DomainException("settlement_ineligible","Payment is not eligible for settlement: "+id,409);
                 }
-                long net=payment.capturedMinor()-store.refundedIncludingPending(id);
+                long net=payment.capturedMinor()-store.allocatedAgainstCapture(id);
                 if (net<=0) throw new DomainException("settlement_ineligible","Payment has no net proceeds",409);
                 if (net>Long.MAX_VALUE/2-gross) throw invalid("Settlement amount exceeds supported limit");
                 gross+=net;
@@ -131,7 +131,9 @@ public class MovementService {
             MovementStore.Stored pending=store.insert(merchant,key,fingerprint,Movement.Type.SETTLEMENT,Movement.Status.PENDING,
                     null,null,currency,gross,fee,"APPROVE",null);
             for (var item:items) store.settlementItem(pending.movement().id(),item.paymentId(),item.amountMinor());
-            store.journal(PostingPolicy.settlement(pending.movement()),pending.movement().id());
+            long debtRecovery=store.balance(merchant,currency).outstandingDisputeDebtMinor()
+                    .min(java.math.BigInteger.valueOf(gross-fee)).longValueExact();
+            store.journal(PostingPolicy.settlement(pending.movement(),debtRecovery),pending.movement().id());
             Movement done=store.transition(pending.movement().id(),Movement.Status.COMPLETED).movement();
             store.initial(done);
             store.event(done,"settlement.completed");

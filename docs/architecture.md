@@ -117,3 +117,9 @@ flowchart LR
 Merchant lifecycle and money movement are separate Java packages within financial-core. The merchant and settlement service boundaries remain future extraction points. Keeping the initial payable, available and reserved amounts in one transactional database prevents a refund, settlement and payout from consuming the same funds. See [ADR 0002](adr/0002-merchant-funding-and-reservations.md).
 
 The Go provider now supports idempotent external refunds and payouts. Its simulated processor reconstructs capture amounts from legacy snapshots. Financial-core maintains two durable command histories, payment commands and money movements, which share the journal and merchant-scoped idempotency lock.
+
+## Phase 3 implementation
+
+Risk, dispute and reconciliation modules reside in financial-core and share existing transaction invariants. Dispute records and reversal journals extend the immutable ledger. The provider gateway exports persisted merchant-attributed outcomes through an internal statement contract, and financial-core imports, matches and records reconciliation exceptions. The financial activity view supplies merchant statements and operations queue summaries.
+
+The Go reporting-worker is independently deployable and generates authenticated CSV reports through the financial-core statement API. It applies the same merchant access rules and does not store caller credentials. See [ADR 0003](adr/0003-dispute-debt-and-reconciliation.md).

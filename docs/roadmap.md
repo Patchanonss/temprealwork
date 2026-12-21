@@ -73,3 +73,9 @@ The estimated Phase 1 size range remains a growth target. Additional payment-fou
 The initial Phase 2 increment adds merchant profiles, review history, hashed API keys, organization membership, one-use login challenges, short-lived sessions and role-based access, refund allocation, pending and available balance calculations, settlement batches with fees, beneficiaries, payout approval and execution, reservations and recovery of external transfers. New movement journals coexist with original payment journals and preserve the Phase 1 migration history.
 
 Additional scope for the Phase 2 size target includes granular access policies, verification documents, onboarding requirements by country, provider fee statements, payout schedules and more payment instrument and settlement policies.
+
+## Phase 3 implementation status
+
+The first Phase 3 increment implements risk policies and manual reviews, chargeback allocation and debt recovery, evidence deadlines and dispute resolution, provider-generated and manual statement imports, reconciliation exceptions and audit histories, merchant financial statements, an operations dashboard and a Go reporting worker for CSV exports.
+
+The cumulative size targets remain open. Further financial operations scope includes additional risk policy dimensions, provider-specific statement formats, dispute lifecycle integrations, configurable correction approval workflows, asynchronous large exports and richer operational analytics.

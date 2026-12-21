@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"time"
 )
 
 type Request struct {
+	MerchantID  string `json:"merchantId,omitempty"`
 	CommandID   string `json:"commandId"`
 	PaymentID   string `json:"paymentId"`
 	Operation   string `json:"operation"`
@@ -29,11 +31,13 @@ type Result struct {
 }
 
 type Record struct {
-	Request Request `json:"request"`
-	Result  Result  `json:"result"`
+	RecordedAt time.Time `json:"recordedAt,omitempty"`
+	Request    Request   `json:"request"`
+	Result     Result    `json:"result"`
 }
 
 type Payment struct {
+	MerchantID      string `json:"merchantId,omitempty"`
 	Currency        string `json:"currency"`
 	AuthorizedMinor int64  `json:"authorizedMinor"`
 	CapturedMinor   int64  `json:"capturedMinor,omitempty"`
@@ -93,7 +97,7 @@ func Open(path string) (*Processor, error) {
 }
 
 func validate(req Request) error {
-	if !uuidPattern.MatchString(req.CommandID) || !uuidPattern.MatchString(req.PaymentID) || !currencyPattern.MatchString(req.Currency) {
+	if (req.MerchantID != "" && !merchantPattern.MatchString(req.MerchantID)) || !uuidPattern.MatchString(req.CommandID) || !uuidPattern.MatchString(req.PaymentID) || !currencyPattern.MatchString(req.Currency) {
 		return ErrInvalid
 	}
 	switch req.Scenario {
@@ -125,7 +129,12 @@ func (p *Processor) Execute(req Request) (Result, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if existing, ok := p.state.Commands[req.CommandID]; ok {
-		if existing.Request != req {
+		prior := existing.Request
+		// Legacy command snapshots did not carry merchant attribution.
+		if prior.MerchantID == "" {
+			prior.MerchantID = req.MerchantID
+		}
+		if prior != req {
 			return Result{}, ErrConflict
 		}
 		return existing.Result, nil
@@ -133,13 +142,19 @@ func (p *Processor) Execute(req Request) (Result, error) {
 
 	current, exists := p.state.Payments[req.PaymentID]
 	next := current
+	if exists && current.MerchantID != "" && current.MerchantID != req.MerchantID {
+		return Result{}, ErrConflict
+	}
+	if exists && current.MerchantID == "" {
+		next.MerchantID = req.MerchantID
+	}
 	outcome := "APPROVED"
 	switch req.Operation {
 	case "AUTHORIZE":
 		if exists {
 			return Result{}, ErrConflict
 		}
-		next = Payment{Currency: req.Currency, AuthorizedMinor: req.AmountMinor, Status: "AUTHORIZED"}
+		next = Payment{MerchantID: req.MerchantID, Currency: req.Currency, AuthorizedMinor: req.AmountMinor, Status: "AUTHORIZED"}
 		if req.Scenario == "DECLINE" {
 			outcome = "DECLINED"
 			next.AuthorizedMinor = 0
@@ -160,7 +175,7 @@ func (p *Processor) Execute(req Request) (Result, error) {
 
 	result := Result{CommandID: req.CommandID, PaymentID: req.PaymentID, Operation: req.Operation,
 		AmountMinor: req.AmountMinor, Currency: req.Currency, Outcome: outcome}
-	p.state.Commands[req.CommandID] = Record{Request: req, Result: result}
+	p.state.Commands[req.CommandID] = Record{Request: req, Result: result, RecordedAt: time.Now().UTC()}
 	p.state.Payments[req.PaymentID] = next
 	if err := p.save(); err != nil {
 		delete(p.state.Commands, req.CommandID)
