@@ -1,0 +1,23 @@
+--- a/services/reporting-worker/internal/statement/client.go
++++ b/services/reporting-worker/internal/statement/client.go
+@@ -103,19 +103,7 @@
+ 	}
+ 	defer response.Body.Close()
+ 	if response.StatusCode != http.StatusOK {
+-		switch response.StatusCode {
+-		case 400, 401, 403, 404, 409:
+-			var body struct {
+-				Code string `json:"code"`
+-			}
+-			_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&body)
+-			if body.Code == "" {
+-				body.Code = "report_source_rejected"
+-			}
+-			return Statement{}, &UpstreamError{Status: response.StatusCode, Code: body.Code}
+-		default:
+-			return Statement{}, &UpstreamError{Status: 502, Code: "report_source_unavailable"}
+-		}
++		return Statement{}, &UpstreamError{Status: 502, Code: "report_source_unavailable"}
+ 	}
+ 	decoder := json.NewDecoder(io.LimitReader(response.Body, maxBody))
+ 	var report Statement

@@ -1,0 +1,14 @@
+--- a/services/financial-core/src/main/java/io/meridian/financial/application/PaymentService.java
++++ b/services/financial-core/src/main/java/io/meridian/financial/application/PaymentService.java
+@@ -53,7 +53,10 @@
+                 throw new DomainException("idempotency_conflict", "Idempotency key already used for a different request", 409);
+             }
+             var existing = store.command(merchant, key);
+-            if (existing.isPresent()) return replay(existing.get(), fingerprint).result();
++            if (existing.isPresent()) {
++                PaymentCommand previous = replay(existing.get(), fingerprint);
++                return owned(merchant, previous.paymentId(), false);
++            }
+             Payment payment = new Payment(UUID.randomUUID(), merchant, amount, currency, selectedScenario,
+                     Payment.Status.CREATED, 0, 0);
+             store.insert(payment);

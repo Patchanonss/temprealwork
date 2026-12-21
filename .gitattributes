@@ -1,0 +1,2 @@
+# Unified diff context lines begin with a space before the original Go indentation.
+docs/engineering/reviews/*.patch whitespace=-space-before-tab

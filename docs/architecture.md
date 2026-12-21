@@ -135,3 +135,7 @@ Merchant/currency routes select either the card or bank simulator and are pinned
 ## Phase 5 implementation
 
 The financial-core readiness endpoint checks database connectivity. Gateway readiness checks the core and reporting worker, while liveness endpoints remain independent of downstream health. Gateway and core correlate HTTP request logs using a constrained request identifier. An operations-authenticated, read-only database snapshot exposes applied migration checksums and pending or overdue durable work. CI verifies contract structure, migration registration, language builds, end-to-end scenarios, SQL integrity, synthetic load and persisted state after restart. See the [operational maturity runbook](runbooks/phase5.md).
+
+## Phase 6 implementation
+
+The [engineering simulation guide](engineering/README.md) maps existing technical and financial domains to practice teams and tasks. Reproducible incident scenarios interact with the public gateway and capture correlation identifiers and business observations for investigation. Review patches and historical releases support isolated code review experiments. The running platform is the stable comparison baseline.

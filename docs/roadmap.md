@@ -91,3 +91,9 @@ The cumulative size goals remain open. Further platform work includes Kafka-back
 The operational maturity increment adds database and gateway readiness probes, request-ID correlation logs, authenticated migration and durable-work inspection, offline versioned contract checks, parallel synthetic payment load with balance verification, and restart verification. CI exercises these alongside earlier integration and database checks.
 
 Further work includes centralized metrics and traces, sustained mixed-workload performance tests, dependency vulnerability scanning, independent service deployment and coordinated restore automation. The cumulative size goals remain open.
+
+## Phase 6 implementation status
+
+The engineering simulation increment adds domain ownership and repository guidance, issue and pull request templates, a twenty-ticket backlog, six executable incident scenarios that collect live API evidence, three isolated code-review patches, and a release timeline linked to existing commits and architecture decisions. CI exercises the scenario generator and checks patch applicability. The [engineering simulation guide](engineering/README.md) indexes the exercises.
+
+The original maintained code scale target remains open. Further expansion should use the product backlog and domain boundaries to add substantial coherent features and tests.

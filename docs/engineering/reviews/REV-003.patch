@@ -1,0 +1,11 @@
+--- a/services/notification-service/internal/delivery/sender.go
++++ b/services/notification-service/internal/delivery/sender.go
+@@ -76,7 +76,7 @@
+ 	request.Header.Set("Content-Type", "application/json")
+ 	request.Header.Set("X-Meridian-Event", lease.EventID)
+ 	request.Header.Set("X-Meridian-Timestamp", timestamp)
+-	request.Header.Set("X-Meridian-Signature", Signature(lease.SigningSecret, timestamp, lease.Body))
++	request.Header.Set("X-Meridian-Signature", Signature(lease.SigningSecret, lease.EventID, lease.Body))
+ 	request.Header.Set("X-Meridian-Attempt", strconv.Itoa(lease.AttemptNumber))
+ 	response, err := s.http.Do(request)
+ 	if err != nil {

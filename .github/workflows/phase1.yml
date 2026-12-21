@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -54,6 +56,10 @@ jobs:
         run: |
           python3 scripts/verify_restart.py -- docker compose -f infrastructure/compose/compose.yaml up -d --force-recreate financial-core
           python3 tests/end-to-end/phase5_test.py -v
+      - name: Seed Phase 6 incident exercises
+        env:
+          NOTIFICATION_TARGET_ORIGIN: http://notification-service:8084
+        run: python3 scripts/engineering_scenarios.py seed all --output .local/ci-incidents.json
       - if: failure()
         run: docker compose -f infrastructure/compose/compose.yaml logs --no-color
       - if: always()
