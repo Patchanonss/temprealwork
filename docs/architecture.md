@@ -131,3 +131,7 @@ Merchant and operations portals are separate React/TypeScript applications shari
 The Go notification-service claims durable leases from the core, signs webhook event envelopes, delivers requests to configured origins and reports outcomes. Financial-core materializes the existing financial, movement, dispute and risk outboxes into durable event and delivery records. The initial worker protocol uses the transactional outbox and HTTP claims, with Kafka remaining an expansion point.
 
 Merchant/currency routes select either the card or bank simulator and are pinned to each payment at creation. See [ADR 0004](adr/0004-gateway-and-durable-webhook-delivery.md).
+
+## Phase 5 implementation
+
+The financial-core readiness endpoint checks database connectivity. Gateway readiness checks the core and reporting worker, while liveness endpoints remain independent of downstream health. Gateway and core correlate HTTP request logs using a constrained request identifier. An operations-authenticated, read-only database snapshot exposes applied migration checksums and pending or overdue durable work. CI verifies contract structure, migration registration, language builds, end-to-end scenarios, SQL integrity, synthetic load and persisted state after restart. See the [operational maturity runbook](runbooks/phase5.md).

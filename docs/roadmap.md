@@ -85,3 +85,9 @@ The cumulative size targets remain open. Further financial operations scope incl
 The initial Phase 4 increment provides working merchant and operations portals, a Go public gateway, merchant-specific provider routing, distinct simulated card and bank adapters, financial event materialization, signed webhook delivery leases, retry and dead-letter handling and a simulated receiver. Existing financial operations are accessible through the gateway.
 
 The cumulative size goals remain open. Further platform work includes Kafka-backed consumers, independently owned domain services, additional provider-specific protocols, asynchronous reporting exports, email delivery adapters, advanced portal workflows and configurable operational controls.
+
+## Phase 5 implementation status
+
+The operational maturity increment adds database and gateway readiness probes, request-ID correlation logs, authenticated migration and durable-work inspection, offline versioned contract checks, parallel synthetic payment load with balance verification, and restart verification. CI exercises these alongside earlier integration and database checks.
+
+Further work includes centralized metrics and traces, sustained mixed-workload performance tests, dependency vulnerability scanning, independent service deployment and coordinated restore automation. The cumulative size goals remain open.

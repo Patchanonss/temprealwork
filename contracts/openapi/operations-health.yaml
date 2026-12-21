@@ -1,0 +1,59 @@
+openapi: 3.0.3
+info:
+  title: Meridian operational health
+  version: 1.0.0
+paths:
+  /ready:
+    get:
+      summary: Check service readiness
+      responses:
+        '200':
+          description: Service ready
+        '503':
+          description: A required dependency is unavailable
+  /ops/v1/operational-health:
+    get:
+      summary: Inspect applied migrations and outstanding financial work
+      security:
+        - operationsSecret: []
+      responses:
+        '200':
+          description: Consistent database snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalHealth'
+        '401':
+          description: Invalid or missing operations credential
+components:
+  securitySchemes:
+    operationsSecret:
+      type: apiKey
+      in: header
+      name: X-Ops-Secret
+  schemas:
+    OperationalHealth:
+      type: object
+      required: [status, migrations, queues]
+      properties:
+        status:
+          type: string
+          enum: [UP]
+        migrations:
+          type: array
+          items:
+            type: object
+            required: [version, checksum]
+            properties:
+              version:
+                type: string
+              checksum:
+                type: string
+                pattern: '^[0-9a-f]{64}$'
+        queues:
+          type: object
+          required: [paymentCommands, movements, webhookDeliveries, deadWebhooks, expiredWebhookLeases, duePaymentCommands, dueMovements]
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0

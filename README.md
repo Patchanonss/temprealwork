@@ -11,16 +11,16 @@ Merchants accept payments, manage balances, issue refunds, receive payouts, and 
 - Support local development with simulated payment providers and synthetic data.
 - Create a workspace for cross-domain feature development, debugging, code review, and repository navigation.
 
-## Current release — Phase 4 platform expansion
+## Current release — Phase 5 operational maturity
 
-Java financial-core owns merchant onboarding, API keys, member sessions, payment state, refunds, settlements, balances, payouts, command recovery, balanced journals and financial events in PostgreSQL. The Go provider-gateway simulates payment processing and external refunds and payouts. Phase 3 adds risk review, chargebacks, reconciliation, merchant statements and a Go reporting worker. Phase 4 adds merchant and operations React portals, an API gateway, provider routing and durable asynchronous webhooks.
+Java financial-core owns merchant onboarding, API keys, member sessions, payment state, refunds, settlements, balances, payouts, command recovery, balanced journals and financial events in PostgreSQL. The Go provider-gateway simulates payment processing and external refunds and payouts. Phase 3 adds risk review, chargebacks, reconciliation, merchant statements and a Go reporting worker. Phase 4 adds merchant and operations React portals, an API gateway, provider routing and durable asynchronous webhooks. Phase 5 introduces readiness checks, correlated request logs, an authenticated operational-health snapshot, contract checks, synthetic load and restart verification.
 
 ```sh
 make up
 make integration
 ```
 
-For a native installation with Java, Go, Maven and PostgreSQL, use `make local`. The local services listen on ports 8080 through 8084. Open the [merchant portal](http://127.0.0.1:8083/merchant/) or [operations portal](http://127.0.0.1:8083/operations/). See the [Phase 1 runbook](docs/runbooks/phase1.md) for native setup and the [Phase 2 runbook](docs/runbooks/phase2.md) for onboarding, refunds, settlement, payouts and recovery. See the [Phase 3 runbook](docs/runbooks/phase3.md) for financial operations and the [Phase 4 runbook](docs/runbooks/phase4.md) for the gateway, portals and webhook workflows. Use `make test` for language-specific tests and `make loc` to measure maintained code.
+For a native installation with Java, Go, Maven and PostgreSQL, use `make local`. The local services listen on ports 8080 through 8084. Open the [merchant portal](http://127.0.0.1:8083/merchant/) or [operations portal](http://127.0.0.1:8083/operations/). See the [Phase 1 runbook](docs/runbooks/phase1.md) for native setup and the [Phase 2 runbook](docs/runbooks/phase2.md) for onboarding, refunds, settlement, payouts and recovery. See the [Phase 3 runbook](docs/runbooks/phase3.md) for financial operations and the [Phase 4 runbook](docs/runbooks/phase4.md) for the gateway, portals and webhook workflows. See the [Phase 5 runbook](docs/runbooks/phase5.md) for operational checks, load testing and recovery. Use `make test` for language-specific and contract checks and `make loc` to measure maintained code.
 
 ## Documentation
 
@@ -38,6 +38,7 @@ For a native installation with Java, Go, Maven and PostgreSQL, use `make local`.
 - [Reporting API](contracts/openapi/reporting.yaml)
 - [Provider routing API](contracts/openapi/provider-routing.yaml)
 - [Webhook API](contracts/openapi/webhooks.yaml)
+- [Operational health API](contracts/openapi/operations-health.yaml)
 - [Webhook event schema](contracts/events/webhook-event-v1.schema.json)
 - [Financial transaction decision](docs/adr/0001-transactional-financial-core.md)
 - [Merchant funding decision](docs/adr/0002-merchant-funding-and-reservations.md)

@@ -60,3 +60,38 @@ func TestRoutingAndSecurity(t *testing.T) {
 		}
 	}
 }
+
+func TestReadinessRequiresBothUpstreams(t *testing.T) {
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ready" {
+			t.Error("core readiness path was not used")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer core.Close()
+	reports := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" {
+			t.Error("reporting health path was not used")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	handler, err := New(Config{CoreURL: core.URL, ReportingURL: reports.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(path string) int {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w.Code
+	}
+	if got := request("/ready"); got != http.StatusOK {
+		t.Fatalf("ready returned %d", got)
+	}
+	reports.Close()
+	if got := request("/ready"); got != http.StatusServiceUnavailable {
+		t.Fatalf("ready with stopped reporting worker returned %d", got)
+	}
+	if got := request("/health"); got != http.StatusOK {
+		t.Fatalf("liveness with stopped reporting worker returned %d", got)
+	}
+}

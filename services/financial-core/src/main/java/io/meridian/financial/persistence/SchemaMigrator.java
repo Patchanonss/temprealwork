@@ -50,11 +50,25 @@ public class SchemaMigrator {
                             )
                             """);
                 }
+                verifyHistory(connection);
                 for (String name : MIGRATIONS) apply(connection, name);
                 connection.commit();
             } catch (Exception failure) {
                 connection.rollback();
                 throw failure;
+            }
+        }
+    }
+
+    private void verifyHistory(Connection connection) throws Exception {
+        try (var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT version FROM schema_migration ORDER BY version")) {
+            int index = 0;
+            while (rows.next()) {
+                if (index >= MIGRATIONS.size() || !MIGRATIONS.get(index).equals(rows.getString(1))) {
+                    throw new IllegalStateException("Unexpected migration history at " + rows.getString(1));
+                }
+                index++;
             }
         }
     }

@@ -2,11 +2,13 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -32,6 +34,7 @@ type Server struct {
 	reporting  *httputil.ReverseProxy
 	merchant   http.Handler
 	operations http.Handler
+	readiness  []string
 }
 
 func New(config Config) (http.Handler, error) {
@@ -44,6 +47,7 @@ func New(config Config) (http.Handler, error) {
 		return nil, err
 	}
 	s := &Server{core: core, reporting: reporting,
+		readiness:  []string{strings.TrimRight(config.CoreURL, "/") + "/ready", strings.TrimRight(config.ReportingURL, "/") + "/health"},
 		merchant:   http.StripPrefix("/merchant/", http.FileServer(http.Dir(config.MerchantDirectory))),
 		operations: http.StripPrefix("/operations/", http.FileServer(http.Dir(config.OperationsDirectory)))}
 	return s, nil
@@ -70,6 +74,7 @@ func proxy(raw string) (*httputil.ReverseProxy, error) {
 		},
 		ModifyResponse: func(response *http.Response) error {
 			response.Header.Set("Cache-Control", "no-store")
+			response.Header.Del("X-Request-Id")
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { fail(w, 502, "upstream_unavailable") },
@@ -89,6 +94,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Header.Set("X-Request-Id", requestID)
 	w.Header().Set("X-Request-Id", requestID)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	start := time.Now()
+	tracked := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+	w = tracked
+	defer func() {
+		slog.Info("http_request", "request_id", requestID, "status", tracked.status, "duration_ms", time.Since(start).Milliseconds())
+	}()
 
 	p := r.URL.Path
 	raw := strings.ToLower(r.URL.EscapedPath())
@@ -98,6 +109,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case p == "/ready":
+		if r.Method != http.MethodGet {
+			fail(w, 405, "method_not_allowed")
+			return
+		}
+		s.ready(w, r)
 	case p == "/health":
 		if r.Method != http.MethodGet {
 			fail(w, 405, "method_not_allowed")
@@ -131,7 +148,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.core.ServeHTTP(w, r)
-	case p == "/ops/v1/merchants" || strings.HasPrefix(p, "/ops/v1/merchants/"):
+	case p == "/ops/v1/operational-health" || p == "/ops/v1/merchants" || strings.HasPrefix(p, "/ops/v1/merchants/"):
 		if r.Header.Get("X-Ops-Secret") == "" {
 			fail(w, 401, "unauthorized")
 			return
@@ -188,4 +205,54 @@ func fail(w http.ResponseWriter, status int, code string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code})
+}
+
+// statusWriter tracks the final status while preserving ResponseController access.
+type statusWriter struct {
+	http.ResponseWriter
+	status  int
+	written bool
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *statusWriter) WriteHeader(status int) {
+	if !w.written && status >= 200 {
+		w.status = status
+		w.written = true
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(body []byte) (int, error) {
+	if !w.written {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(body)
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for _, endpoint := range s.readiness {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			fail(w, 503, "upstream_unavailable")
+			return
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			fail(w, 503, "upstream_unavailable")
+			return
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			fail(w, 503, "upstream_unavailable")
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "UP"})
 }

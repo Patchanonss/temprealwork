@@ -2,6 +2,8 @@ name: Meridian verification
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   unit:
     runs-on: ubuntu-latest
@@ -22,6 +24,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: make test
+      - run: make go-test GOFLAGS=-race
+      - run: make portal-build
   integration:
     runs-on: ubuntu-latest
     steps:
@@ -30,7 +34,7 @@ jobs:
       - name: Wait for services
         run: |
           for attempt in $(seq 1 90); do
-            if curl --fail --silent http://127.0.0.1:8080/health && curl --fail --silent http://127.0.0.1:8081/health && curl --fail --silent http://127.0.0.1:8082/health && curl --fail --silent http://127.0.0.1:8083/health && curl --fail --silent http://127.0.0.1:8084/health; then
+            if curl --fail --silent http://127.0.0.1:8080/ready && curl --fail --silent http://127.0.0.1:8081/health && curl --fail --silent http://127.0.0.1:8082/health && curl --fail --silent http://127.0.0.1:8083/ready && curl --fail --silent http://127.0.0.1:8084/health; then
               exit 0
             fi
             sleep 2
@@ -39,7 +43,17 @@ jobs:
       - run: make integration
         env:
           NOTIFICATION_TARGET_ORIGIN: http://notification-service:8084
+      - run: make load-test
       - run: make compose-database-test
+      - name: Exercise restart and migration history
+        run: python3 scripts/verify_restart.py -- docker compose -f infrastructure/compose/compose.yaml restart financial-core
+      - name: Verify strict merchant authentication after migration replay
+        env:
+          LEGACY_MERCHANT_ACCESS: 'false'
+          STRICT_MERCHANT_ACCESS: 'true'
+        run: |
+          python3 scripts/verify_restart.py -- docker compose -f infrastructure/compose/compose.yaml up -d --force-recreate financial-core
+          python3 tests/end-to-end/phase5_test.py -v
       - if: failure()
         run: docker compose -f infrastructure/compose/compose.yaml logs --no-color
       - if: always()

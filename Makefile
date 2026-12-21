@@ -2,7 +2,7 @@ MAVEN ?= mvn
 LOCAL_DB_PORT ?= 15432
 COMPOSE = docker compose -f infrastructure/compose/compose.yaml
 
-.PHONY: build test java-build go-build java-test go-test up down integration logs loc local database-test compose-database-test portal-build portal-test
+.PHONY: build test java-build go-build java-test go-test up down integration logs loc local database-test compose-database-test portal-build portal-test contract-test load-test
 
 build: java-build go-build portal-build
 
@@ -24,7 +24,7 @@ portal-test:
 	@test -d node_modules || npm ci --no-audit --no-fund
 	npm run typecheck
 
-test: java-test go-test portal-test
+test: java-test go-test portal-test contract-test
 
 java-test:
 	"$(MAVEN)" -B -f services/financial-core/pom.xml test
@@ -52,6 +52,7 @@ integration:
 	python3 tests/end-to-end/phase2_test.py -v
 	python3 tests/end-to-end/phase3_test.py -v
 	python3 tests/end-to-end/phase4_test.py -v
+	python3 tests/end-to-end/phase5_test.py -v
 
 database-test:
 	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql -f tests/database/movement_constraints.sql -f tests/database/dispute_constraints.sql -f tests/database/webhook_constraints.sql
@@ -64,3 +65,9 @@ compose-database-test:
 
 loc:
 	python3 scripts/count_loc.py
+
+contract-test:
+	python3 scripts/check_contracts.py
+
+load-test:
+	python3 scripts/synthetic_load.py
