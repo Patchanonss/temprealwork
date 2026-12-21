@@ -123,3 +123,11 @@ The Go provider now supports idempotent external refunds and payouts. Its simula
 Risk, dispute and reconciliation modules reside in financial-core and share existing transaction invariants. Dispute records and reversal journals extend the immutable ledger. The provider gateway exports persisted merchant-attributed outcomes through an internal statement contract, and financial-core imports, matches and records reconciliation exceptions. The financial activity view supplies merchant statements and operations queue summaries.
 
 The Go reporting-worker is independently deployable and generates authenticated CSV reports through the financial-core statement API. It applies the same merchant access rules and does not store caller credentials. See [ADR 0003](adr/0003-dispute-debt-and-reconciliation.md).
+
+## Phase 4 implementation
+
+Merchant and operations portals are separate React/TypeScript applications sharing API, component and style modules. The Go merchant-gateway serves both builds and proxies public routes to financial-core or reporting-worker, with internal routes excluded.
+
+The Go notification-service claims durable leases from the core, signs webhook event envelopes, delivers requests to configured origins and reports outcomes. Financial-core materializes the existing financial, movement, dispute and risk outboxes into durable event and delivery records. The initial worker protocol uses the transactional outbox and HTTP claims, with Kafka remaining an expansion point.
+
+Merchant/currency routes select either the card or bank simulator and are pinned to each payment at creation. See [ADR 0004](adr/0004-gateway-and-durable-webhook-delivery.md).

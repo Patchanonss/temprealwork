@@ -1,0 +1,6 @@
+.git
+.local
+**/node_modules
+**/target
+**/dist
+**/__pycache__

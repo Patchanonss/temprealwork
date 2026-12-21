@@ -6,6 +6,7 @@ import (
 )
 
 type TransferRequest struct {
+	Provider             string  `json:"provider,omitempty"`
 	MerchantID           string  `json:"merchantId,omitempty"`
 	MovementID           string  `json:"movementId"`
 	PaymentID            *string `json:"paymentId"`
@@ -52,12 +53,16 @@ func samePointer(a, b *string) bool {
 }
 
 func sameTransfer(a, b TransferRequest) bool {
-	return (a.MerchantID == "" || a.MerchantID == b.MerchantID) && a.MovementID == b.MovementID && samePointer(a.PaymentID, b.PaymentID) &&
+	return transferProvider(a.Provider, a.Type) == b.Provider && (a.MerchantID == "" || a.MerchantID == b.MerchantID) && a.MovementID == b.MovementID && samePointer(a.PaymentID, b.PaymentID) &&
 		samePointer(a.BeneficiaryReference, b.BeneficiaryReference) && a.Type == b.Type &&
 		a.AmountMinor == b.AmountMinor && a.Currency == b.Currency && a.Scenario == b.Scenario
 }
 
 func validateTransfer(req TransferRequest) error {
+	adapter, err := resolveAdapter(req.Provider)
+	if err != nil || (req.Type == "REFUND" && !adapter.Supports(req.Currency)) {
+		return ErrInvalid
+	}
 	if (req.MerchantID != "" && !merchantPattern.MatchString(req.MerchantID)) || !uuidPattern.MatchString(req.MovementID) || !currencyPattern.MatchString(req.Currency) || req.AmountMinor <= 0 {
 		return ErrInvalid
 	}
@@ -84,6 +89,7 @@ func validateTransfer(req TransferRequest) error {
 // Transfer simulates irreversible external movement and stores its outcome before replying.
 // Retrying a movement identifier returns the same result after a lost response or restart.
 func (p *Processor) Transfer(req TransferRequest) (TransferResult, error) {
+	req.Provider = transferProvider(req.Provider, req.Type)
 	if err := validateTransfer(req); err != nil {
 		return TransferResult{}, err
 	}
@@ -103,7 +109,7 @@ func (p *Processor) Transfer(req TransferRequest) (TransferResult, error) {
 	}
 	if req.Type == "REFUND" {
 		current, ok := p.state.Payments[*req.PaymentID]
-		if !ok || current.Status != "CAPTURED" || current.Currency != req.Currency ||
+		if !ok || current.Status != "CAPTURED" || current.Currency != req.Currency || paymentProvider(current.Provider) != req.Provider ||
 			(current.MerchantID != "" && current.MerchantID != req.MerchantID) ||
 			req.AmountMinor > current.CapturedMinor-current.RefundedMinor {
 			return TransferResult{}, ErrConflict

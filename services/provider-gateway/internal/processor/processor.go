@@ -12,6 +12,7 @@ import (
 )
 
 type Request struct {
+	Provider    string `json:"provider,omitempty"`
 	MerchantID  string `json:"merchantId,omitempty"`
 	CommandID   string `json:"commandId"`
 	PaymentID   string `json:"paymentId"`
@@ -37,6 +38,7 @@ type Record struct {
 }
 
 type Payment struct {
+	Provider        string `json:"provider,omitempty"`
 	MerchantID      string `json:"merchantId,omitempty"`
 	Currency        string `json:"currency"`
 	AuthorizedMinor int64  `json:"authorizedMinor"`
@@ -97,6 +99,10 @@ func Open(path string) (*Processor, error) {
 }
 
 func validate(req Request) error {
+	adapter, err := resolveAdapter(req.Provider)
+	if err != nil || !adapter.Supports(req.Currency) {
+		return ErrInvalid
+	}
 	if (req.MerchantID != "" && !merchantPattern.MatchString(req.MerchantID)) || !uuidPattern.MatchString(req.CommandID) || !uuidPattern.MatchString(req.PaymentID) || !currencyPattern.MatchString(req.Currency) {
 		return ErrInvalid
 	}
@@ -123,6 +129,7 @@ func validate(req Request) error {
 // Execute persists the simulated processor outcome before exposing it to the caller.
 // A repeat command receives the original result, including after a lost response.
 func (p *Processor) Execute(req Request) (Result, error) {
+	req.Provider = paymentProvider(req.Provider)
 	if err := validate(req); err != nil {
 		return Result{}, err
 	}
@@ -130,6 +137,7 @@ func (p *Processor) Execute(req Request) (Result, error) {
 	defer p.mu.Unlock()
 	if existing, ok := p.state.Commands[req.CommandID]; ok {
 		prior := existing.Request
+		prior.Provider = paymentProvider(prior.Provider)
 		// Legacy command snapshots did not carry merchant attribution.
 		if prior.MerchantID == "" {
 			prior.MerchantID = req.MerchantID
@@ -142,6 +150,9 @@ func (p *Processor) Execute(req Request) (Result, error) {
 
 	current, exists := p.state.Payments[req.PaymentID]
 	next := current
+	if exists && paymentProvider(current.Provider) != req.Provider {
+		return Result{}, ErrConflict
+	}
 	if exists && current.MerchantID != "" && current.MerchantID != req.MerchantID {
 		return Result{}, ErrConflict
 	}
@@ -154,7 +165,7 @@ func (p *Processor) Execute(req Request) (Result, error) {
 		if exists {
 			return Result{}, ErrConflict
 		}
-		next = Payment{MerchantID: req.MerchantID, Currency: req.Currency, AuthorizedMinor: req.AmountMinor, Status: "AUTHORIZED"}
+		next = Payment{Provider: req.Provider, MerchantID: req.MerchantID, Currency: req.Currency, AuthorizedMinor: req.AmountMinor, Status: "AUTHORIZED"}
 		if req.Scenario == "DECLINE" {
 			outcome = "DECLINED"
 			next.AuthorizedMinor = 0

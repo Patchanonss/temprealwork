@@ -1,0 +1,22 @@
+{
+  "name": "meridian-pay-portals",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm run typecheck && npm run build:merchant && npm run build:operations",
+    "typecheck": "tsc --noEmit",
+    "build:merchant": "vite build apps/merchant-portal --base=/merchant/ --outDir=dist",
+    "build:operations": "vite build apps/operations-portal --base=/operations/ --outDir=dist"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "typescript": "5.7.3",
+    "vite": "6.1.0"
+  }
+}

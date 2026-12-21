@@ -15,6 +15,16 @@ public class OperationsMovementController {
 
     public OperationsMovementController(MovementService movements) { this.movements=movements; }
 
+    @GetMapping("/payouts")
+    public List<Movement> payouts(@PathVariable String merchantId,@RequestParam(defaultValue="100") int limit) {
+        return movements.list(merchantId,Movement.Type.PAYOUT,limit);
+    }
+
+    @GetMapping("/settlements")
+    public List<Movement> settlements(@PathVariable String merchantId,@RequestParam(defaultValue="100") int limit) {
+        return movements.list(merchantId,Movement.Type.SETTLEMENT,limit);
+    }
+
     @PostMapping("/settlements")
     public Movement settle(@PathVariable String merchantId,@RequestHeader("Idempotency-Key") String key,
                            @RequestBody SettlementRequest request) {

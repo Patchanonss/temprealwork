@@ -13,6 +13,11 @@ spring:
     username: ${DATABASE_USER:meridian}
     password: ${DATABASE_PASSWORD:meridian}
 meridian:
+  notification-secret: ${NOTIFICATION_SECRET:local-notification-secret}
+  webhook-allowed-origins: ${WEBHOOK_ALLOWED_ORIGINS:http://127.0.0.1:8084}
+  webhook-max-attempts: ${WEBHOOK_MAX_ATTEMPTS:5}
+  webhook-retry-seconds: ${WEBHOOK_RETRY_SECONDS:1}
+  webhook-lease-seconds: ${WEBHOOK_LEASE_SECONDS:30}
   ops-secret: ${OPS_SECRET:local-ops-secret}
   legacy-merchant-access: ${LEGACY_MERCHANT_ACCESS:false}
   challenge-ttl-seconds: ${CHALLENGE_TTL_SECONDS:600}

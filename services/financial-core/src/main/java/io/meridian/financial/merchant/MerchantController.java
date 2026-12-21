@@ -25,6 +25,11 @@ public class MerchantController {
         return merchants.create(request.merchantId(), request.legalName(), request.country());
     }
 
+    @GetMapping
+    public List<Merchant> list(@RequestParam(required=false) Merchant.Status status,@RequestParam(defaultValue="100") int limit) {
+        return merchants.list(status,limit);
+    }
+
     @GetMapping("/{merchantId}")
     public Merchant get(@PathVariable String merchantId) { return merchants.get(merchantId); }
 

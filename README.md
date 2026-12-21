@@ -11,16 +11,16 @@ Merchants accept payments, manage balances, issue refunds, receive payouts, and 
 - Support local development with simulated payment providers and synthetic data.
 - Create a workspace for cross-domain feature development, debugging, code review, and repository navigation.
 
-## Current release — Phase 3 financial operations
+## Current release — Phase 4 platform expansion
 
-Java financial-core owns merchant onboarding, API keys, member sessions, payment state, refunds, settlements, balances, payouts, command recovery, balanced journals and financial events in PostgreSQL. The Go provider-gateway simulates payment processing and external refunds and payouts. Phase 3 adds risk review, chargebacks, reconciliation, merchant statements and a separate Go reporting worker.
+Java financial-core owns merchant onboarding, API keys, member sessions, payment state, refunds, settlements, balances, payouts, command recovery, balanced journals and financial events in PostgreSQL. The Go provider-gateway simulates payment processing and external refunds and payouts. Phase 3 adds risk review, chargebacks, reconciliation, merchant statements and a Go reporting worker. Phase 4 adds merchant and operations React portals, an API gateway, provider routing and durable asynchronous webhooks.
 
 ```sh
 make up
 make integration
 ```
 
-For a native installation with Java, Go, Maven and PostgreSQL, use `make local`. The local services listen on ports 8080, 8081 and 8082. See the [Phase 1 runbook](docs/runbooks/phase1.md) for native setup and the [Phase 2 runbook](docs/runbooks/phase2.md) for onboarding, refunds, settlement, payouts and recovery. See the [Phase 3 runbook](docs/runbooks/phase3.md) for operational workflows. Use `make test` for language-specific tests and `make loc` to measure maintained code.
+For a native installation with Java, Go, Maven and PostgreSQL, use `make local`. The local services listen on ports 8080 through 8084. Open the [merchant portal](http://127.0.0.1:8083/merchant/) or [operations portal](http://127.0.0.1:8083/operations/). See the [Phase 1 runbook](docs/runbooks/phase1.md) for native setup and the [Phase 2 runbook](docs/runbooks/phase2.md) for onboarding, refunds, settlement, payouts and recovery. See the [Phase 3 runbook](docs/runbooks/phase3.md) for financial operations and the [Phase 4 runbook](docs/runbooks/phase4.md) for the gateway, portals and webhook workflows. Use `make test` for language-specific tests and `make loc` to measure maintained code.
 
 ## Documentation
 
@@ -36,8 +36,12 @@ For a native installation with Java, Go, Maven and PostgreSQL, use `make local`.
 - [Dispute API](contracts/openapi/disputes.yaml)
 - [Reconciliation API](contracts/openapi/reconciliation.yaml)
 - [Reporting API](contracts/openapi/reporting.yaml)
+- [Provider routing API](contracts/openapi/provider-routing.yaml)
+- [Webhook API](contracts/openapi/webhooks.yaml)
+- [Webhook event schema](contracts/events/webhook-event-v1.schema.json)
 - [Financial transaction decision](docs/adr/0001-transactional-financial-core.md)
 - [Merchant funding decision](docs/adr/0002-merchant-funding-and-reservations.md)
 - [Dispute and reconciliation decision](docs/adr/0003-dispute-debt-and-reconciliation.md)
+- [Gateway and webhook decision](docs/adr/0004-gateway-and-durable-webhook-delivery.md)
 
 The long-term target is 300,000–500,000 lines of maintained code using Java and Go. Phase releases are measured against their functional acceptance criteria and approximate cumulative size ranges.

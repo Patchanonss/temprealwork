@@ -39,6 +39,11 @@ public class MerchantService {
         });
     }
 
+    public List<Merchant> list(Merchant.Status status,int limit) {
+        if (limit<1 || limit>200) throw new DomainException("invalid_limit","Limit must be 1 through 200",400);
+        return store.merchants(status,limit);
+    }
+
     public Merchant get(String id) { return required(id, false); }
     public Optional<Merchant> find(String id) { return store.find(id, false); }
 

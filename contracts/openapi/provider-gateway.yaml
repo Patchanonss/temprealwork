@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Meridian simulated provider gateway
-  version: 0.3.0
+  version: 0.4.0
   description: Internal simulation interface used by the financial core.
 servers:
   - url: http://127.0.0.1:8081
@@ -130,6 +130,7 @@ components:
       required: [movementId, type, amountMinor, currency, scenario]
       description: A refund requires paymentId and a null or omitted beneficiaryReference. A payout requires beneficiaryReference and a null or omitted paymentId.
       properties:
+        provider: {type: string, enum: [CARD_SIMULATOR, BANK_SIMULATOR], description: Optional for legacy requests}
         merchantId: {type: string}
         movementId: {type: string, format: uuid}
         paymentId: {type: string, format: uuid, nullable: true}
@@ -153,6 +154,7 @@ components:
       additionalProperties: false
       required: [commandId, paymentId, operation, amountMinor, currency, scenario]
       properties:
+        provider: {type: string, enum: [CARD_SIMULATOR, BANK_SIMULATOR], description: Optional for legacy requests}
         merchantId: {type: string}
         commandId: {type: string, format: uuid}
         paymentId: {type: string, format: uuid}

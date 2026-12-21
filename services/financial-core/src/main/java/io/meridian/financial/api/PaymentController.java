@@ -27,6 +27,13 @@ public class PaymentController {
         return payments.create(merchantId, key, request.amountMinor(), request.currency(), request.scenario());
     }
 
+    @MerchantAccess
+    @GetMapping
+    public List<Payment> list(@PathVariable String merchantId,@RequestParam(required=false) Payment.Status status,
+                              @RequestParam(defaultValue="100") int limit) {
+        return payments.list(merchantId,status,limit);
+    }
+
     @MerchantAccess(legacy=true)
     @GetMapping("/{id}")
     public Payment get(@PathVariable String merchantId, @PathVariable UUID id) {

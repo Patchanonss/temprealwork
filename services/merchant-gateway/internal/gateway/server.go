@@ -1,0 +1,191 @@
+package gateway
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const maxBody = 4 << 20
+
+var requestIDPattern = regexp.MustCompile("^[A-Za-z0-9_-]{1,100}$")
+
+type Config struct {
+	CoreURL             string
+	ReportingURL        string
+	MerchantDirectory   string
+	OperationsDirectory string
+}
+
+type Server struct {
+	core       *httputil.ReverseProxy
+	reporting  *httputil.ReverseProxy
+	merchant   http.Handler
+	operations http.Handler
+}
+
+func New(config Config) (http.Handler, error) {
+	core, err := proxy(config.CoreURL)
+	if err != nil {
+		return nil, err
+	}
+	reporting, err := proxy(config.ReportingURL)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{core: core, reporting: reporting,
+		merchant:   http.StripPrefix("/merchant/", http.FileServer(http.Dir(config.MerchantDirectory))),
+		operations: http.StripPrefix("/operations/", http.FileServer(http.Dir(config.OperationsDirectory)))}
+	return s, nil
+}
+
+func proxy(raw string) (*httputil.ReverseProxy, error) {
+	target, err := url.Parse(raw)
+	if err != nil || target.Host == "" || target.User != nil || target.RawQuery != "" || target.Fragment != "" ||
+		(target.Scheme != "http" && target.Scheme != "https") {
+		return nil, errors.New("invalid upstream URL")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 15 * time.Second
+	return &httputil.ReverseProxy{
+		Transport: transport,
+		Rewrite: func(request *httputil.ProxyRequest) {
+			request.SetURL(target)
+			request.SetXForwarded()
+			request.Out.Header.Del("X-Provider-Secret")
+			request.Out.Header.Del("X-Notification-Secret")
+			if !strings.HasPrefix(request.In.URL.Path, "/ops/") {
+				request.Out.Header.Del("X-Ops-Secret")
+			}
+		},
+		ModifyResponse: func(response *http.Response) error {
+			response.Header.Set("Cache-Control", "no-store")
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { fail(w, 502, "upstream_unavailable") },
+	}, nil
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	requestID := r.Header.Get("X-Request-Id")
+	if !requestIDPattern.MatchString(requestID) {
+		var value [16]byte
+		if _, err := rand.Read(value[:]); err != nil {
+			fail(w, 500, "request_id_unavailable")
+			return
+		}
+		requestID = hex.EncodeToString(value[:])
+	}
+	r.Header.Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	p := r.URL.Path
+	raw := strings.ToLower(r.URL.EscapedPath())
+	if strings.Contains(raw, "%2f") || strings.Contains(raw, "%5c") || strings.Contains(raw, "%2e") ||
+		strings.Contains(raw, "%25") || strings.Contains(p, "\\") || (path.Clean(p) != p && path.Clean(p)+"/" != p) {
+		fail(w, 400, "invalid_path")
+		return
+	}
+	switch {
+	case p == "/health":
+		if r.Method != http.MethodGet {
+			fail(w, 405, "method_not_allowed")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "UP"})
+	case p == "/" || p == "/merchant":
+		http.Redirect(w, r, "/merchant/", http.StatusFound)
+	case p == "/operations":
+		http.Redirect(w, r, "/operations/", http.StatusFound)
+	case strings.HasPrefix(p, "/merchant/"):
+		servePortal(w, r, s.merchant)
+	case strings.HasPrefix(p, "/operations/"):
+		servePortal(w, r, s.operations)
+	case strings.HasPrefix(p, "/v1/merchants/"):
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			fail(w, 401, "unauthorized")
+			return
+		}
+		if !readBody(w, r) {
+			return
+		}
+		if strings.HasSuffix(p, "/reports/statement.csv") {
+			s.reporting.ServeHTTP(w, r)
+		} else {
+			s.core.ServeHTTP(w, r)
+		}
+	case p == "/v1/auth/sessions" || p == "/v1/auth/sessions/current":
+		if !readBody(w, r) {
+			return
+		}
+		s.core.ServeHTTP(w, r)
+	case p == "/ops/v1/merchants" || strings.HasPrefix(p, "/ops/v1/merchants/"):
+		if r.Header.Get("X-Ops-Secret") == "" {
+			fail(w, 401, "unauthorized")
+			return
+		}
+		if !readBody(w, r) {
+			return
+		}
+		s.core.ServeHTTP(w, r)
+	default:
+		fail(w, 404, "route_not_found")
+	}
+}
+
+func readBody(w http.ResponseWriter, r *http.Request) bool {
+	if r.Body == nil || r.Body == http.NoBody {
+		return true
+	}
+	if r.ContentLength > maxBody {
+		fail(w, 413, "request_too_large")
+		return false
+	}
+	payload, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	_ = r.Body.Close()
+	if err != nil {
+		fail(w, 400, "invalid_request")
+		return false
+	}
+	if len(payload) > maxBody {
+		fail(w, 413, "request_too_large")
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(payload))
+	r.ContentLength = int64(len(payload))
+	r.TransferEncoding = nil
+	return true
+}
+
+func servePortal(w http.ResponseWriter, r *http.Request, handler http.Handler) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		fail(w, 405, "method_not_allowed")
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+	if strings.Contains(r.URL.Path, "/assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	handler.ServeHTTP(w, r)
+}
+
+func fail(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"code": code})
+}

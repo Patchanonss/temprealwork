@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Meridian webhook event v1",
+  "type": "object",
+  "required": ["id", "type", "merchantId", "occurredAt", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "format": "uuid"},
+    "type": {"type": "string", "pattern": "^[a-z]+\\.[a-z_]+$"},
+    "merchantId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,100}$"},
+    "occurredAt": {"type": "string", "format": "date-time"},
+    "data": {"type": "object"}
+  }
+}

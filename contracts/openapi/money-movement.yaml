@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Merchant money movement
-  version: 0.2.0
+  version: 0.4.0
   description: Merchant balance, refund, settlement and payout operations in the simulation.
 servers:
   - url: http://127.0.0.1:8080
@@ -172,6 +172,14 @@ paths:
   /ops/v1/merchants/{merchantId}/settlements:
     parameters:
       - $ref: '#/components/parameters/Merchant'
+    get:
+      summary: List merchant settlements for operations
+      security: [{OpsSecret: []}]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': {$ref: '#/components/responses/Movements'}
+        default: {$ref: '#/components/responses/Error'}
     post:
       security:
         - OpsSecret: []
@@ -197,6 +205,17 @@ paths:
                 feeMinor: {type: integer, format: int64, minimum: 0}
       responses:
         '200': {$ref: '#/components/responses/Movement'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/payouts:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      summary: List merchant payouts for operations
+      security: [{OpsSecret: []}]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': {$ref: '#/components/responses/Movements'}
         default: {$ref: '#/components/responses/Error'}
   /ops/v1/merchants/{merchantId}/payouts/{id}/{action}:
     parameters:

@@ -2,9 +2,9 @@ MAVEN ?= mvn
 LOCAL_DB_PORT ?= 15432
 COMPOSE = docker compose -f infrastructure/compose/compose.yaml
 
-.PHONY: build test java-build go-build java-test go-test up down integration logs loc local database-test compose-database-test
+.PHONY: build test java-build go-build java-test go-test up down integration logs loc local database-test compose-database-test portal-build portal-test
 
-build: java-build go-build
+build: java-build go-build portal-build
 
 java-build:
 	"$(MAVEN)" -B -f services/financial-core/pom.xml package
@@ -13,8 +13,18 @@ go-build:
 	mkdir -p .local
 	cd services/provider-gateway && go build -o ../../.local/provider-gateway ./cmd/gateway
 	cd services/reporting-worker && go build -o ../../.local/reporting-worker ./cmd/reporting
+	cd services/merchant-gateway && go build -o ../../.local/merchant-gateway ./cmd/gateway
+	cd services/notification-service && go build -o ../../.local/notification-service ./cmd/notification
 
-test: java-test go-test
+portal-build:
+	@test -d node_modules || npm ci --no-audit --no-fund
+	npm run build
+
+portal-test:
+	@test -d node_modules || npm ci --no-audit --no-fund
+	npm run typecheck
+
+test: java-test go-test portal-test
 
 java-test:
 	"$(MAVEN)" -B -f services/financial-core/pom.xml test
@@ -22,6 +32,8 @@ java-test:
 go-test:
 	cd services/provider-gateway && go test ./...
 	cd services/reporting-worker && go test ./...
+	cd services/merchant-gateway && go test ./...
+	cd services/notification-service && go test ./...
 
 up:
 	$(COMPOSE) up --build -d
@@ -39,14 +51,16 @@ integration:
 	python3 tests/end-to-end/phase1_test.py -v
 	python3 tests/end-to-end/phase2_test.py -v
 	python3 tests/end-to-end/phase3_test.py -v
+	python3 tests/end-to-end/phase4_test.py -v
 
 database-test:
-	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql -f tests/database/movement_constraints.sql -f tests/database/dispute_constraints.sql
+	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql -f tests/database/movement_constraints.sql -f tests/database/dispute_constraints.sql -f tests/database/webhook_constraints.sql
 
 compose-database-test:
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/ledger_constraints.sql
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/movement_constraints.sql
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/dispute_constraints.sql
+	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/webhook_constraints.sql
 
 loc:
 	python3 scripts/count_loc.py

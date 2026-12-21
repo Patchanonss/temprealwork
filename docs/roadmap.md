@@ -79,3 +79,9 @@ Additional scope for the Phase 2 size target includes granular access policies, 
 The first Phase 3 increment implements risk policies and manual reviews, chargeback allocation and debt recovery, evidence deadlines and dispute resolution, provider-generated and manual statement imports, reconciliation exceptions and audit histories, merchant financial statements, an operations dashboard and a Go reporting worker for CSV exports.
 
 The cumulative size targets remain open. Further financial operations scope includes additional risk policy dimensions, provider-specific statement formats, dispute lifecycle integrations, configurable correction approval workflows, asynchronous large exports and richer operational analytics.
+
+## Phase 4 implementation status
+
+The initial Phase 4 increment provides working merchant and operations portals, a Go public gateway, merchant-specific provider routing, distinct simulated card and bank adapters, financial event materialization, signed webhook delivery leases, retry and dead-letter handling and a simulated receiver. Existing financial operations are accessible through the gateway.
+
+The cumulative size goals remain open. Further platform work includes Kafka-backed consumers, independently owned domain services, additional provider-specific protocols, asynchronous reporting exports, email delivery adapters, advanced portal workflows and configurable operational controls.

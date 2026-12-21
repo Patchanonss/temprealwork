@@ -67,3 +67,15 @@ Shared business language for the payment platform and the teams that operate it.
 **Reconciliation run** — A recorded comparison of provider statement lines against internal posted financial activity.
 
 **Evidence deadline** — The last point at which evidence may be submitted for an open dispute.
+
+## Platform events
+
+**Provider assignment** — The selected provider bound to a payment throughout its financial lifecycle.
+
+**Webhook subscription** — A merchant's registration of an endpoint and the event types it receives.
+
+**Webhook delivery** — The durable attempt to notify a subscription of a particular financial event.
+
+**Delivery lease** — A time-limited claim allowing a worker to attempt delivery and record its outcome.
+
+**Dead delivery** — A delivery whose automatic retry attempts are exhausted and which is eligible for manual replay.

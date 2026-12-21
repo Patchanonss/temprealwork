@@ -25,7 +25,9 @@ public class SchemaMigrator {
             "V009__risk_review.sql",
             "V010__dispute_accounting.sql",
             "V011__reconciliation_and_reporting.sql",
-            "V012__reconciliation_source_scope.sql");
+            "V012__reconciliation_source_scope.sql",
+            "V013__webhook_delivery.sql",
+            "V014__provider_routing.sql");
     private final DataSource dataSource;
 
     public SchemaMigrator(DataSource dataSource) {

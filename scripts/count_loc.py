@@ -5,13 +5,13 @@ from pathlib import Path
 import os
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDED = {".git", ".local", "target", "build", "node_modules", "__pycache__", ".idea"}
-SOURCE = {".java", ".go", ".py", ".sql", ".yaml", ".yml", ".xml", ".json", ".sh", ".ts", ".tsx", ".css"}
+EXCLUDED = {".git", ".local", "target", "build", "node_modules", "dist", "__pycache__", ".idea"}
+SOURCE = {".java", ".go", ".py", ".sql", ".yaml", ".yml", ".xml", ".json", ".sh", ".ts", ".tsx", ".css", ".html"}
 
 def category(path):
     if "test" in path.parts or "tests" in path.parts or path.name.endswith("_test.go"):
         return "Test"
-    if path.suffix in {".java", ".go", ".ts", ".tsx", ".css"}:
+    if path.suffix in {".java", ".go", ".ts", ".tsx", ".css", ".html"}:
         return "Application"
     return "Contracts/config/tooling"
 
@@ -22,6 +22,8 @@ def main():
         for filename in filenames:
             path = Path(directory) / filename
             relative = path.relative_to(ROOT)
+            if path.name in {"package-lock.json", "pnpm-lock.yaml"}:
+                continue
             if path.suffix not in SOURCE and path.name not in {"Dockerfile", "Makefile"}:
                 continue
             count = sum(bool(line.strip()) for line in path.read_text(encoding="utf-8").splitlines())

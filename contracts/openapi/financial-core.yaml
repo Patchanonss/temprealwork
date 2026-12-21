@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Meridian financial core
-  version: 0.2.0
+  version: 0.4.0
   description: Merchant payment API. Use a merchant API key or member session. The local compatibility setting permits anonymous Phase 1 payment requests for unregistered merchants.
 servers:
   - url: http://127.0.0.1:8080
@@ -24,6 +24,23 @@ paths:
   /v1/merchants/{merchantId}/payments:
     parameters:
       - $ref: '#/components/parameters/Merchant'
+    get:
+      summary: List merchant payments
+      security: [{MerchantBearer: []}]
+      parameters:
+        - in: query
+          name: status
+          schema: {type: string, enum: [CREATED, AUTHORIZED, CAPTURED, CANCELED, DECLINED]}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Merchant payments
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+        default: {$ref: '#/components/responses/Error'}
     post:
       summary: Create a payment intent
       description: Repeating the same merchant key and request returns the original creation snapshot with status 201. Reuse with a different request returns 409.
@@ -135,6 +152,26 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      summary: List merchant payments for operations
+      security: [{OpsSecret: []}]
+      parameters:
+        - in: query
+          name: status
+          schema: {type: string, enum: [CREATED, AUTHORIZED, CAPTURED, CANCELED, DECLINED]}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Merchant payments
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+        default: {$ref: '#/components/responses/Error'}
   /internal/v1/provider-callbacks:
     post:
       security: []
@@ -155,6 +192,7 @@ paths:
         '409': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
+    OpsSecret: {type: apiKey, in: header, name: X-Ops-Secret}
     MerchantBearer: {type: http, scheme: bearer, description: Merchant API key or member session token}
   parameters:
     Merchant:

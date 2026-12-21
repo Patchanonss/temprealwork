@@ -43,6 +43,11 @@ public class FinancialStore {
         return first("SELECT * FROM payment WHERE merchant_id = ? AND id = ?" + (lock ? " FOR UPDATE" : ""), paymentMapper, merchant, id);
     }
 
+    public List<Payment> payments(String merchant,Payment.Status status,int limit) {
+        if (status==null) return sql.query("SELECT * FROM payment WHERE merchant_id=? ORDER BY created_at DESC,id LIMIT ?",paymentMapper,merchant,limit);
+        return sql.query("SELECT * FROM payment WHERE merchant_id=? AND status=? ORDER BY created_at DESC,id LIMIT ?",paymentMapper,merchant,status.name(),limit);
+    }
+
     public void insert(Payment p) {
         sql.update("INSERT INTO payment(id, merchant_id, amount_minor, currency, scenario, status) VALUES (?,?,?,?,?,?)",
                 p.id(), p.merchantId(), p.amountMinor(), p.currency(), p.scenario(), p.status().name());

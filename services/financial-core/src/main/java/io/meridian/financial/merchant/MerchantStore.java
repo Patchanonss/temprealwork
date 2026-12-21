@@ -33,6 +33,11 @@ public class MerchantStore {
                 merchantMapper, id).stream().findFirst();
     }
 
+    public List<Merchant> merchants(Merchant.Status status,int limit) {
+        if (status==null) return sql.query("SELECT * FROM merchant_profile ORDER BY created_at DESC,merchant_id LIMIT ?",merchantMapper,limit);
+        return sql.query("SELECT * FROM merchant_profile WHERE status=? ORDER BY created_at DESC,merchant_id LIMIT ?",merchantMapper,status.name(),limit);
+    }
+
     public boolean insert(String id, String legalName, String country) {
         return sql.update("INSERT INTO merchant_profile(merchant_id,legal_name,country,status) VALUES (?,?,?,'DRAFT') ON CONFLICT DO NOTHING",
                 id, legalName, country) == 1;

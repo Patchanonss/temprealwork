@@ -1,0 +1,224 @@
+openapi: 3.0.3
+info:
+  title: Webhook subscriptions and delivery
+  version: 0.4.0
+  description: Merchant subscription routes require an ADMIN merchant key or session. Worker routes are internal to financial-core.
+servers:
+  - url: http://127.0.0.1:8083
+paths:
+  /v1/merchants/{merchantId}/webhook-subscriptions:
+    parameters: [{$ref: '#/components/parameters/Merchant'}]
+    get:
+      security: [{MerchantBearer: []}]
+      responses:
+        '200':
+          description: Subscriptions without signing secrets
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Subscription'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Create an event subscription
+      description: The target must use an origin in the configured webhook allowlist. The signing secret is returned once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, url, eventTypes]
+              properties:
+                name: {type: string, maxLength: 120}
+                url: {type: string, format: uri, maxLength: 1000}
+                eventTypes:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  description: Event names or a single wildcard star.
+                  items: {type: string}
+      responses:
+        '201':
+          description: Created subscription and one-time signing secret
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedSubscription'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/webhook-subscriptions/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Merchant'}
+      - {$ref: '#/components/parameters/SubscriptionId'}
+    delete:
+      security: [{MerchantBearer: []}]
+      summary: Disable a subscription
+      description: Queued and retrying deliveries are canceled. An in-flight delivery may finish.
+      responses:
+        '204': {description: Disabled}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/webhook-subscriptions/{id}/deliveries:
+    parameters:
+      - {$ref: '#/components/parameters/Merchant'}
+      - {$ref: '#/components/parameters/SubscriptionId'}
+    get:
+      security: [{MerchantBearer: []}]
+      parameters:
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Most recent deliveries
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Delivery'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/webhook-subscriptions/{id}/deliveries/{deliveryId}/attempts:
+    parameters:
+      - {$ref: '#/components/parameters/Merchant'}
+      - {$ref: '#/components/parameters/SubscriptionId'}
+      - {$ref: '#/components/parameters/DeliveryId'}
+    get:
+      security: [{MerchantBearer: []}]
+      responses:
+        '200':
+          description: Recorded delivery attempts
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Attempt'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/webhook-subscriptions/{id}/deliveries/{deliveryId}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/Merchant'}
+      - {$ref: '#/components/parameters/SubscriptionId'}
+      - {$ref: '#/components/parameters/DeliveryId'}
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Requeue a dead delivery
+      description: The subscription must be active. Attempt history is retained and the retry cycle is reset.
+      responses:
+        '200': {$ref: '#/components/responses/Delivery'}
+        default: {$ref: '#/components/responses/Error'}
+  /internal/v1/notifications/claim:
+    servers: [{url: 'http://127.0.0.1:8080'}]
+    post:
+      security: [{NotificationSecret: []}]
+      summary: Claim due webhook deliveries
+      description: Each claimed delivery receives a lease token. Expired leases become eligible for recovery.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [limit]
+              properties:
+                limit: {type: integer, minimum: 1, maximum: 25}
+      responses:
+        '200':
+          description: Leased deliveries including target and signing secret
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Lease'}}
+        default: {$ref: '#/components/responses/Error'}
+  /internal/v1/notifications/{id}/complete:
+    servers: [{url: 'http://127.0.0.1:8080'}]
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      security: [{NotificationSecret: []}]
+      summary: Complete a leased delivery attempt
+      description: A 2xx status marks delivery successful. Other outcomes retry with backoff until the configured attempt limit. A stale lease returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [leaseToken]
+              properties:
+                leaseToken: {type: string, format: uuid}
+                statusCode: {type: integer, minimum: 100, maximum: 599, nullable: true}
+                error: {type: string, maxLength: 300, nullable: true}
+      responses:
+        '200': {$ref: '#/components/responses/Delivery'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    MerchantBearer: {type: http, scheme: bearer}
+    NotificationSecret: {type: apiKey, in: header, name: X-Notification-Secret}
+  parameters:
+    Merchant: {in: path, name: merchantId, required: true, schema: {type: string}}
+    SubscriptionId: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    DeliveryId: {in: path, name: deliveryId, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    Subscription:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        name: {type: string}
+        url: {type: string, format: uri}
+        eventTypes: {type: array, items: {type: string}}
+        active: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        disabledAt: {type: string, format: date-time, nullable: true}
+    CreatedSubscription:
+      allOf:
+        - {$ref: '#/components/schemas/Subscription'}
+        - type: object
+          properties:
+            signingSecret: {type: string}
+    Delivery:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        subscriptionId: {type: string, format: uuid}
+        eventId: {type: string, format: uuid}
+        eventType: {type: string}
+        status: {type: string, enum: [QUEUED, IN_FLIGHT, RETRYING, DELIVERED, DEAD, CANCELED]}
+        attemptCount: {type: integer}
+        cycleAttempts: {type: integer}
+        nextAttemptAt: {type: string, format: date-time}
+        lastStatusCode: {type: integer, nullable: true}
+        lastError: {type: string, nullable: true}
+        deliveredAt: {type: string, format: date-time, nullable: true}
+        createdAt: {type: string, format: date-time}
+    Attempt:
+      type: object
+      properties:
+        attemptNumber: {type: integer}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        outcome: {type: string, nullable: true, enum: [DELIVERED, FAILED, LEASE_EXPIRED, CANCELED]}
+        statusCode: {type: integer, nullable: true}
+        error: {type: string, nullable: true}
+    Lease:
+      type: object
+      properties:
+        deliveryId: {type: string, format: uuid}
+        leaseToken: {type: string, format: uuid}
+        eventId: {type: string, format: uuid}
+        eventType: {type: string}
+        url: {type: string, format: uri}
+        signingSecret: {type: string}
+        body: {type: string}
+        attemptNumber: {type: integer}
+  responses:
+    Delivery:
+      description: Delivery state
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Delivery'}
+    Error:
+      description: Invalid request, authentication failure, missing resource or conflicting state
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: {type: string}
+              message: {type: string}

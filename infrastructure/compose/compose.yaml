@@ -17,6 +17,8 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://database:5432/meridian
       PROVIDER_URL: http://provider-gateway:8081
+      NOTIFICATION_SECRET: ${NOTIFICATION_SECRET:-local-notification-secret}
+      WEBHOOK_ALLOWED_ORIGINS: ${WEBHOOK_ALLOWED_ORIGINS:-http://notification-service:8084}
       OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
       LEGACY_MERCHANT_ACCESS: ${LEGACY_MERCHANT_ACCESS:-true}
       SETTLEMENT_DELAY_SECONDS: ${SETTLEMENT_DELAY_SECONDS:-0}
@@ -44,6 +46,28 @@ services:
       - "127.0.0.1:8082:8082"
     depends_on:
       - financial-core
+  notification-service:
+    build: ../../services/notification-service
+    environment:
+      FINANCIAL_CORE_URL: http://financial-core:8080
+      NOTIFICATION_SECRET: ${NOTIFICATION_SECRET:-local-notification-secret}
+      WEBHOOK_ALLOWED_ORIGINS: ${WEBHOOK_ALLOWED_ORIGINS:-http://notification-service:8084}
+    ports:
+      - "127.0.0.1:8084:8084"
+    depends_on:
+      - financial-core
+  merchant-gateway:
+    build:
+      context: ../..
+      dockerfile: services/merchant-gateway/Dockerfile
+    environment:
+      FINANCIAL_CORE_URL: http://financial-core:8080
+      REPORTING_URL: http://reporting-worker:8082
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      - financial-core
+      - reporting-worker
 volumes:
   financial-data:
   processor-data:

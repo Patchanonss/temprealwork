@@ -5,6 +5,7 @@ import io.meridian.financial.persistence.FinancialStore;
 import io.meridian.financial.provider.ProviderClient;
 import io.meridian.financial.risk.RiskAssessment;
 import io.meridian.financial.risk.RiskService;
+import io.meridian.financial.routing.RoutingStore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -20,13 +21,15 @@ public class PaymentService {
     private final TransactionTemplate transactions;
     private final ProviderClient provider;
     private final RiskService risk;
+    private final RoutingStore routing;
     private record AuthorizationAttempt(PaymentCommand command,RiskAssessment denied) {}
 
-    public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider, RiskService risk) {
+    public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider, RiskService risk, RoutingStore routing) {
         this.store = store;
         this.transactions = transactions;
         this.provider = provider;
         this.risk = risk;
+        this.routing = routing;
     }
 
     public Payment create(String merchant, String key, long amount, String currency, String scenario) {
@@ -54,12 +57,18 @@ public class PaymentService {
             Payment payment = new Payment(UUID.randomUUID(), merchant, amount, currency, selectedScenario,
                     Payment.Status.CREATED, 0, 0);
             store.insert(payment);
+            routing.assign(payment);
             PaymentCommand command = pending(merchant, key, payment.id(), Payment.Operation.CREATE, fingerprint, amount);
             store.insert(command);
             store.complete(command, payment, Payment.Outcome.APPROVED);
             store.event(command, payment, "payment.created");
             return payment;
         });
+    }
+
+    public List<Payment> list(String merchant,Payment.Status status,int limit) {
+        if (limit<1 || limit>200) throw new DomainException("invalid_limit","Limit must be 1 through 200",400);
+        return store.payments(merchant,status,limit);
     }
 
     public Payment get(String merchant, UUID id) {
