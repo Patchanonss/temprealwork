@@ -12,6 +12,17 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/meridian}
     username: ${DATABASE_USER:meridian}
     password: ${DATABASE_PASSWORD:meridian}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: ${CORE_KAFKA_GROUP:financial-core-v1}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
 meridian:
   notification-secret: ${NOTIFICATION_SECRET:local-notification-secret}
   webhook-allowed-origins: ${WEBHOOK_ALLOWED_ORIGINS:http://127.0.0.1:8084}
@@ -19,10 +30,28 @@ meridian:
   webhook-retry-seconds: ${WEBHOOK_RETRY_SECONDS:1}
   webhook-lease-seconds: ${WEBHOOK_LEASE_SECONDS:30}
   ops-secret: ${OPS_SECRET:local-ops-secret}
+  internal-secret: ${INTERNAL_SECRET:local-internal-secret}
+  allow-legacy-ops-secret: ${ALLOW_LEGACY_OPS_SECRET:true}
   legacy-merchant-access: ${LEGACY_MERCHANT_ACCESS:false}
-  challenge-ttl-seconds: ${CHALLENGE_TTL_SECONDS:600}
-  session-ttl-seconds: ${SESSION_TTL_SECONDS:3600}
+  merchant-management-url: ${MERCHANT_MANAGEMENT_URL:http://127.0.0.1:8085}
+  merchant-auth-cache-ms: ${MERCHANT_AUTH_CACHE_MS:5000}
+  risk-engine-url: ${RISK_ENGINE_URL:http://127.0.0.1:8086}
+  risk-timeout-ms: ${RISK_TIMEOUT_MS:1500}
   settlement-delay-seconds: ${SETTLEMENT_DELAY_SECONDS:0}
   provider-url: ${PROVIDER_URL:http://127.0.0.1:8081}
   provider-secret: ${PROVIDER_SECRET:local-simulation-secret}
   provider-timeout-ms: ${PROVIDER_TIMEOUT_MS:1500}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    payment-topic: ${PAYMENT_EVENTS_TOPIC:meridian.payment.events.v1}
+    payment-retry-topic: ${PAYMENT_EVENTS_RETRY_TOPIC:meridian.payment.events.v1.retry}
+    payment-dlt-topic: ${PAYMENT_EVENTS_DLT_TOPIC:meridian.payment.events.v1.dlt}
+    settlement-topic: ${SETTLEMENT_EVENTS_TOPIC:meridian.settlement.events.v1}
+    settlement-retry-topic: ${SETTLEMENT_EVENTS_RETRY_TOPIC:meridian.settlement.events.v1.retry}
+    settlement-dlt-topic: ${SETTLEMENT_EVENTS_DLT_TOPIC:meridian.settlement.events.v1.dlt}
+    merchant-topic: ${MERCHANT_EVENTS_TOPIC:meridian.merchant.events.v1}
+    risk-topic: ${RISK_EVENTS_TOPIC:meridian.risk.events.v1}
+    outbox-max-attempts: ${OUTBOX_MAX_ATTEMPTS:5}
+    outbox-poll-ms: ${OUTBOX_POLL_MS:500}
+    outbox-retry-seconds: ${OUTBOX_RETRY_SECONDS:2}
+    outbox-batch-size: ${OUTBOX_BATCH_SIZE:50}

@@ -1,0 +1,191 @@
+openapi: 3.0.3
+info:
+  title: Meridian Risk Engine Rules & Explainability API
+  version: 1.0.0
+  description: Multi-dimension risk policies, shadow rules, explainable assessments, exposure tracking and case assignment owned by risk-engine.
+paths:
+  /internal/v1/risk/evaluate:
+    post:
+      summary: Synchronous pre-authorization risk evaluation called by financial-core
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluateRequest'
+      responses:
+        '200':
+          description: Risk assessment with explainability breakdown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assessment'
+  /ops/v1/merchants/{merchantId}/risk-rules:
+    get:
+      summary: List custom risk rules for a merchant
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Risk rules
+    post:
+      summary: Create or update a multi-dimension or shadow risk rule
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskRuleInput'
+      responses:
+        '201':
+          description: Rule created
+  /ops/v1/merchants/{merchantId}/risk-tier:
+    put:
+      summary: Configure merchant risk tier override
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tier updated
+  /ops/v1/merchants/{merchantId}/risk-assessments/{id}/assign:
+    post:
+      summary: Assign a review case to an operator
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Case assigned
+  /ops/v1/merchants/{merchantId}/risk-assessments/{id}/escalate:
+    post:
+      summary: Escalate a review case with notes
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Case escalated
+  /ops/v1/merchants/{merchantId}/risk-assessments/{id}/explain:
+    get:
+      summary: Retrieve full explainability payload for a risk assessment
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Explainability payload
+components:
+  schemas:
+    EvaluateRequest:
+      type: object
+      required: [paymentId, merchantId, currency, amountMinor]
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        merchantId:
+          type: string
+        currency:
+          type: string
+        amountMinor:
+          type: integer
+          minimum: 1
+        country:
+          type: string
+        paymentMethod:
+          type: string
+        scenario:
+          type: string
+    RiskRuleInput:
+      type: object
+      required: [name, ruleType, action]
+      properties:
+        name:
+          type: string
+        ruleType:
+          type: string
+          enum: [AMOUNT_LIMIT, VELOCITY_LIMIT, EXPOSURE_LIMIT, COUNTRY_ALLOWLIST, COUNTRY_DENYLIST, CURRENCY_DENYLIST]
+        currency:
+          type: string
+        thresholdMinor:
+          type: integer
+        velocityLimit:
+          type: integer
+        windowSeconds:
+          type: integer
+        values:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+          enum: [REVIEW, BLOCK]
+        shadow:
+          type: boolean
+        priority:
+          type: integer
+        enabled:
+          type: boolean
+    Assessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        paymentId:
+          type: string
+          format: uuid
+        merchantId:
+          type: string
+        currency:
+          type: string
+        amountMinor:
+          type: integer
+        status:
+          type: string
+          enum: [ALLOW, REVIEW, BLOCK, APPROVED, REJECTED]
+        reason:
+          type: string
+        explanation:
+          type: object

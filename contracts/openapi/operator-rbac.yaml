@@ -1,0 +1,246 @@
+openapi: 3.0.3
+info:
+  title: Meridian Operator RBAC & Approvals API
+  version: 1.0.0
+  description: Operator accounts, session authentication, granular RBAC and 4-eyes approval workflow owned by merchant-management.
+paths:
+  /ops/v1/operators/sessions:
+    post:
+      summary: Authenticate an operator account and create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '201':
+          description: Operator session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorSession'
+        '401':
+          description: Invalid credentials
+  /ops/v1/operators/sessions/current:
+    delete:
+      summary: Revoke current operator session
+      responses:
+        '204':
+          description: Revoked
+  /ops/v1/operators:
+    get:
+      summary: List operator accounts (OPS_ADMIN)
+      responses:
+        '200':
+          description: Operators
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Operator'
+    post:
+      summary: Create an operator account (OPS_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, displayName, role, password]
+              properties:
+                email:
+                  type: string
+                displayName:
+                  type: string
+                role:
+                  $ref: '#/components/schemas/OperatorRole'
+                password:
+                  type: string
+      responses:
+        '201':
+          description: Operator created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+  /ops/v1/operators/{operatorId}/role:
+    patch:
+      summary: Update operator role (OPS_ADMIN)
+      parameters:
+        - name: operatorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: '#/components/schemas/OperatorRole'
+      responses:
+        '200':
+          description: Updated operator
+  /ops/v1/approvals:
+    get:
+      summary: List 4-eyes approval requests
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED, CANCELED]
+        - name: merchantId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Approval requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApprovalRequest'
+    post:
+      summary: Submit a sensitive action for 4-eyes approval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actionType, resourceType, resourceId, reason]
+              properties:
+                merchantId:
+                  type: string
+                actionType:
+                  type: string
+                  enum: [MERCHANT_APPROVE, MERCHANT_SUSPEND, MERCHANT_RESUME, MERCHANT_TIER_CHANGE, API_KEY_ADMIN_ISSUE, KYC_OVERRIDE]
+                resourceType:
+                  type: string
+                resourceId:
+                  type: string
+                payload:
+                  type: object
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: Approval request queued
+  /ops/v1/approvals/{approvalId}/approve:
+    post:
+      summary: Approve a pending 4-eyes request (must be a different operator than requester)
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Approved and applied
+        '409':
+          description: Self-approval denied or request already decided
+  /ops/v1/approvals/{approvalId}/reject:
+    post:
+      summary: Reject a pending 4-eyes request
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Rejected
+  /internal/v1/ops/authorize:
+    post:
+      summary: Validate an operator session token or deprecated X-Ops-Secret for internal services
+      responses:
+        '200':
+          description: Authorization decision
+components:
+  schemas:
+    OperatorRole:
+      type: string
+      enum: [OPS_ADMIN, OPS_RISK, OPS_FINANCE, OPS_SUPPORT, OPS_READ_ONLY]
+    Operator:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/OperatorRole'
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    OperatorSession:
+      type: object
+      properties:
+        token:
+          type: string
+        operatorId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          $ref: '#/components/schemas/OperatorRole'
+        expiresAt:
+          type: string
+          format: date-time
+    ApprovalRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchantId:
+          type: string
+        actionType:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED, CANCELED]
+        requestedBy:
+          type: string
+        decidedBy:
+          type: string
+        reason:
+          type: string
+        decisionReason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: string
+          format: date-time

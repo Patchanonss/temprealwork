@@ -12,21 +12,117 @@ services:
       retries: 20
     volumes:
       - financial-data:/var/lib/postgresql/data
+  database-merchants:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: meridian_merchants
+      POSTGRES_USER: meridian
+      POSTGRES_PASSWORD: meridian
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meridian -d meridian_merchants"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - merchant-data:/var/lib/postgresql/data
+  database-risk:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: meridian_risk
+      POSTGRES_USER: meridian
+      POSTGRES_PASSWORD: meridian
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meridian -d meridian_risk"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - risk-data:/var/lib/postgresql/data
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+  merchant-management:
+    build: ../../services/merchant-management
+    environment:
+      MERCHANT_DATABASE_URL: jdbc:postgresql://database-merchants:5432/meridian_merchants
+      OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
+      ALLOW_LEGACY_OPS_SECRET: ${ALLOW_LEGACY_OPS_SECRET:-true}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+      database-merchants:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+  risk-engine:
+    build: ../../services/risk-engine
+    environment:
+      RISK_DATABASE_URL: jdbc:postgresql://database-risk:5432/meridian_risk
+      MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
+      OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
+      ALLOW_LEGACY_OPS_SECRET: ${ALLOW_LEGACY_OPS_SECRET:-true}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "127.0.0.1:8086:8086"
+    depends_on:
+      database-risk:
+        condition: service_healthy
+      merchant-management:
+        condition: service_started
+      kafka:
+        condition: service_healthy
   financial-core:
     build: ../../services/financial-core
     environment:
       DATABASE_URL: jdbc:postgresql://database:5432/meridian
       PROVIDER_URL: http://provider-gateway:8081
+      MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
+      RISK_ENGINE_URL: http://risk-engine:8086
       NOTIFICATION_SECRET: ${NOTIFICATION_SECRET:-local-notification-secret}
       WEBHOOK_ALLOWED_ORIGINS: ${WEBHOOK_ALLOWED_ORIGINS:-http://notification-service:8084}
       OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
+      ALLOW_LEGACY_OPS_SECRET: ${ALLOW_LEGACY_OPS_SECRET:-true}
       LEGACY_MERCHANT_ACCESS: ${LEGACY_MERCHANT_ACCESS:-true}
       SETTLEMENT_DELAY_SECONDS: ${SETTLEMENT_DELAY_SECONDS:-0}
       PROVIDER_SECRET: ${PROVIDER_SECRET:-local-simulation-secret}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       database:
+        condition: service_healthy
+      merchant-management:
+        condition: service_started
+      risk-engine:
+        condition: service_started
+      kafka:
         condition: service_healthy
   provider-gateway:
     build: ../../services/provider-gateway
@@ -63,11 +159,18 @@ services:
     environment:
       FINANCIAL_CORE_URL: http://financial-core:8080
       REPORTING_URL: http://reporting-worker:8082
+      MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
+      RISK_ENGINE_URL: http://risk-engine:8086
     ports:
       - "127.0.0.1:8083:8083"
     depends_on:
       - financial-core
+      - merchant-management
+      - risk-engine
       - reporting-worker
 volumes:
   financial-data:
+  merchant-data:
+  risk-data:
+  kafka-data:
   processor-data:

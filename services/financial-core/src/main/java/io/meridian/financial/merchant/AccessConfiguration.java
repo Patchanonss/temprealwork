@@ -1,7 +1,7 @@
 package io.meridian.financial.merchant;
 
 import io.meridian.financial.domain.DomainException;
-import io.meridian.financial.identity.IdentityService;
+import io.meridian.financial.integration.MerchantClient;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,23 +12,18 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Map;
 
 @Configuration
 public class AccessConfiguration implements WebMvcConfigurer {
     private final MerchantService merchants;
-    private final IdentityService identity;
-    private final byte[] opsSecret;
+    private final MerchantClient merchantClient;
     private final boolean legacyMode;
 
-    public AccessConfiguration(MerchantService merchants, IdentityService identity, @Value("${meridian.ops-secret}") String opsSecret,
+    public AccessConfiguration(MerchantService merchants, MerchantClient merchantClient,
                                @Value("${meridian.legacy-merchant-access:true}") boolean legacyMode) {
-        if (opsSecret.isBlank()) throw new IllegalArgumentException("Operations secret is required");
         this.merchants = merchants;
-        this.identity = identity;
-        this.opsSecret = opsSecret.getBytes(StandardCharsets.UTF_8);
+        this.merchantClient = merchantClient;
         this.legacyMode = legacyMode;
     }
 
@@ -39,19 +34,13 @@ public class AccessConfiguration implements WebMvcConfigurer {
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if (!(handler instanceof HandlerMethod method)) return true;
                 if (method.hasMethodAnnotation(OpsAccess.class) || method.getBeanType().isAnnotationPresent(OpsAccess.class)) {
-                    requireOps(request.getHeader("X-Ops-Secret"));
+                    merchantClient.requireOps(request.getHeader("Authorization"), request.getHeader("X-Ops-Secret"));
                 }
                 MerchantAccess access = method.getMethodAnnotation(MerchantAccess.class);
                 if (access != null) checkMerchant(request, access);
                 return true;
             }
         });
-    }
-
-    private void requireOps(String supplied) {
-        if (supplied == null || !MessageDigest.isEqual(opsSecret, supplied.getBytes(StandardCharsets.UTF_8))) {
-            throw new DomainException("unauthorized", "Operations credentials required", 401);
-        }
     }
 
     private void checkMerchant(HttpServletRequest request, MerchantAccess access) {
@@ -65,7 +54,7 @@ public class AccessConfiguration implements WebMvcConfigurer {
             throw new DomainException("unauthorized", "Merchant API key required", 401);
         }
         String token = authorization.substring(7);
-        Merchant.Role role = token.startsWith("mds_") ? identity.authenticate(merchantId, token) : merchants.authenticate(merchantId, token);
+        Merchant.Role role = merchants.authenticate(merchantId, token);
         if (access.admin() && role != Merchant.Role.ADMIN || access.write() && role == Merchant.Role.READ_ONLY) {
             throw new DomainException("forbidden", "API key role cannot perform this operation", 403);
         }

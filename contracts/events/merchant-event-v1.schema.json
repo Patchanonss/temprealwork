@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Meridian merchant event v1",
+  "description": "Kafka envelope emitted by merchant-management to meridian.merchant.events.v1, partitioned by merchantId.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "sourceService",
+    "merchantId",
+    "aggregateType",
+    "aggregateId",
+    "occurredAt",
+    "correlationId",
+    "data"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "merchant.created",
+        "merchant.submitted",
+        "merchant.approved",
+        "merchant.rejected",
+        "merchant.suspended",
+        "merchant.resumed",
+        "merchant.tier_updated",
+        "merchant.kyc_document_submitted",
+        "merchant.kyc_document_verified",
+        "merchant.kyc_document_rejected",
+        "merchant.api_key_issued",
+        "merchant.api_key_rotated",
+        "merchant.api_key_revoked",
+        "merchant.member_invited",
+        "merchant.member_activated",
+        "merchant.member_role_changed",
+        "merchant.member_revoked",
+        "merchant.session_revoked",
+        "merchant.approval_requested",
+        "merchant.approval_decided"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "sourceService": {
+      "type": "string",
+      "const": "merchant-management"
+    },
+    "merchantId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "aggregateType": {
+      "type": "string",
+      "enum": ["MERCHANT", "KYC_DOCUMENT", "API_KEY", "MEMBER", "SESSION", "APPROVAL"]
+    },
+    "aggregateId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "actorId": {
+      "type": ["string", "null"],
+      "maxLength": 120
+    },
+    "actorRole": {
+      "type": ["string", "null"],
+      "maxLength": 40
+    },
+    "data": {
+      "type": "object",
+      "required": ["merchantId"],
+      "additionalProperties": true,
+      "properties": {
+        "merchantId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,100}$"
+        },
+        "legalName": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "SUBMITTED", "ACTIVE", "REJECTED", "SUSPENDED"]
+        },
+        "previousStatus": {
+          "type": ["string", "null"]
+        },
+        "riskTier": {
+          "type": "string",
+          "enum": ["STANDARD", "GROWTH", "ENTERPRISE", "HIGH_RISK"]
+        },
+        "reason": {
+          "type": ["string", "null"]
+        },
+        "documentType": {
+          "type": "string"
+        },
+        "documentStatus": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "memberId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    }
+  }
+}

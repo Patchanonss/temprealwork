@@ -1,0 +1,41 @@
+server:
+  port: ${MERCHANT_PORT:8085}
+  address: ${MERCHANT_BIND:127.0.0.1}
+spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-unknown-properties: true
+    mapper:
+      allow-coercion-of-scalars: false
+  datasource:
+    url: ${MERCHANT_DATABASE_URL:jdbc:postgresql://localhost:5432/meridian_merchants}
+    username: ${MERCHANT_DATABASE_USER:meridian}
+    password: ${MERCHANT_DATABASE_PASSWORD:meridian}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+meridian:
+  ops-secret: ${OPS_SECRET:local-ops-secret}
+  internal-secret: ${INTERNAL_SECRET:local-internal-secret}
+  allow-legacy-ops-secret: ${ALLOW_LEGACY_OPS_SECRET:true}
+  challenge-ttl-seconds: ${CHALLENGE_TTL_SECONDS:600}
+  session-ttl-seconds: ${SESSION_TTL_SECONDS:3600}
+  operator-session-ttl-seconds: ${OPERATOR_SESSION_TTL_SECONDS:28800}
+  api-key-default-grace-seconds: ${API_KEY_DEFAULT_GRACE_SECONDS:3600}
+  bootstrap-admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
+  bootstrap-admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topic: ${MERCHANT_EVENTS_TOPIC:meridian.merchant.events.v1}
+    retry-topic: ${MERCHANT_EVENTS_RETRY_TOPIC:meridian.merchant.events.v1.retry}
+    dlt-topic: ${MERCHANT_EVENTS_DLT_TOPIC:meridian.merchant.events.v1.dlt}
+    outbox-max-attempts: ${OUTBOX_MAX_ATTEMPTS:5}
+    outbox-poll-ms: ${OUTBOX_POLL_MS:500}
+    outbox-retry-seconds: ${OUTBOX_RETRY_SECONDS:2}
+    outbox-batch-size: ${OUTBOX_BATCH_SIZE:50}

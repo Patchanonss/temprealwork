@@ -1,10 +1,10 @@
 package io.meridian.financial.application;
 
 import io.meridian.financial.domain.*;
+import io.meridian.financial.integration.MerchantClient;
+import io.meridian.financial.integration.RiskClient;
 import io.meridian.financial.persistence.FinancialStore;
 import io.meridian.financial.provider.ProviderClient;
-import io.meridian.financial.risk.RiskAssessment;
-import io.meridian.financial.risk.RiskService;
 import io.meridian.financial.routing.RoutingStore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,15 +20,18 @@ public class PaymentService {
     private final FinancialStore store;
     private final TransactionTemplate transactions;
     private final ProviderClient provider;
-    private final RiskService risk;
+    private final RiskClient risk;
+    private final MerchantClient merchants;
     private final RoutingStore routing;
-    private record AuthorizationAttempt(PaymentCommand command,RiskAssessment denied) {}
+    private record AuthorizationAttempt(PaymentCommand command, RiskClient.Decision denied) {}
 
-    public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider, RiskService risk, RoutingStore routing) {
+    public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider,
+                          RiskClient risk, MerchantClient merchants, RoutingStore routing) {
         this.store = store;
         this.transactions = transactions;
         this.provider = provider;
         this.risk = risk;
+        this.merchants = merchants;
         this.routing = routing;
     }
 
@@ -95,9 +98,10 @@ public class PaymentService {
                 throw new DomainException("command_in_progress", "Another financial command is pending", 409);
             }
             long commandAmount = payment.validate(operation, amount);
-            if (operation==Payment.Operation.AUTHORIZE) {
-                RiskAssessment assessment=risk.assess(payment);
-                if (!assessment.permitted()) return new AuthorizationAttempt(null,assessment);
+            if (operation == Payment.Operation.AUTHORIZE) {
+                String country = merchants.find(payment.merchantId()).map(m -> m.country()).orElse(null);
+                RiskClient.Decision decision = risk.evaluate(payment, country);
+                if (!decision.permitted()) return new AuthorizationAttempt(null, decision);
             }
             PaymentCommand c = pending(merchant, key, id, operation, fingerprint, commandAmount);
             store.insert(c);

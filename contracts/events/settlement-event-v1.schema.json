@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Meridian settlement event v1",
+  "description": "Kafka envelope for movement, settlement, payout and dispute events emitted to meridian.settlement.events.v1.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "sourceService",
+    "merchantId",
+    "aggregateType",
+    "aggregateId",
+    "occurredAt",
+    "correlationId",
+    "data"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "type": "string",
+      "pattern": "^[a-z]+\\.[a-z_]+$"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "sourceService": {
+      "type": "string",
+      "enum": ["financial-core", "settlement-operations"]
+    },
+    "merchantId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "aggregateType": {
+      "type": "string",
+      "enum": ["MOVEMENT", "SETTLEMENT", "PAYOUT", "REFUND", "DISPUTE", "RESERVE"]
+    },
+    "aggregateId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "data": {
+      "type": "object",
+      "required": ["currency"],
+      "additionalProperties": true,
+      "properties": {
+        "movementId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "disputeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paymentId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "amountMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "feeMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reserveMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string"
+        },
+        "reason": {
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}

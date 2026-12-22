@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Meridian payment event v1",
+  "description": "Kafka envelope emitted by financial-core to meridian.payment.events.v1, partitioned by merchantId.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "sourceService",
+    "merchantId",
+    "aggregateType",
+    "aggregateId",
+    "occurredAt",
+    "correlationId",
+    "data"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "payment.created",
+        "payment.authorized",
+        "payment.authorize_declined",
+        "payment.captured",
+        "payment.capture_declined",
+        "payment.canceled",
+        "payment.cancel_declined",
+        "payment.expired",
+        "payment.reversed"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "sourceService": {
+      "type": "string",
+      "const": "financial-core"
+    },
+    "merchantId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "aggregateType": {
+      "type": "string",
+      "const": "PAYMENT"
+    },
+    "aggregateId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "commandId": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "causationId": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "paymentId",
+        "merchantId",
+        "amountMinor",
+        "currency",
+        "status",
+        "authorizedMinor",
+        "capturedMinor"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "merchantId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,100}$"
+        },
+        "amountMinor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "AUTHORIZED",
+            "PARTIALLY_CAPTURED",
+            "CAPTURED",
+            "CANCELED",
+            "DECLINED",
+            "EXPIRED",
+            "REVERSED"
+          ]
+        },
+        "authorizedMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capturedMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        }
+      }
+    }
+  }
+}

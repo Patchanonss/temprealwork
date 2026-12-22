@@ -21,15 +21,25 @@ func env(key, fallback string) string {
 }
 
 func main() {
-	handler, err := gateway.New(gateway.Config{CoreURL: env("FINANCIAL_CORE_URL", "http://127.0.0.1:8080"),
+	handler, err := gateway.New(gateway.Config{
+		CoreURL:             env("FINANCIAL_CORE_URL", "http://127.0.0.1:8080"),
 		ReportingURL:        env("REPORTING_URL", "http://127.0.0.1:8082"),
+		MerchantURL:         env("MERCHANT_MANAGEMENT_URL", "http://127.0.0.1:8085"),
+		RiskURL:             env("RISK_ENGINE_URL", "http://127.0.0.1:8086"),
 		MerchantDirectory:   env("MERCHANT_PORTAL_DIR", "apps/merchant-portal/dist"),
-		OperationsDirectory: env("OPERATIONS_PORTAL_DIR", "apps/operations-portal/dist")})
+		OperationsDirectory: env("OPERATIONS_PORTAL_DIR", "apps/operations-portal/dist"),
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	server := &http.Server{Addr: env("GATEWAY_BIND", "127.0.0.1:8083"), Handler: handler,
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	server := &http.Server{
+		Addr:              env("GATEWAY_BIND", "127.0.0.1:8083"),
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

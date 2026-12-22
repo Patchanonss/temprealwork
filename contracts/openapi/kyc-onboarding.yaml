@@ -1,0 +1,188 @@
+openapi: 3.0.3
+info:
+  title: Meridian KYC/KYB Onboarding & Session Management API
+  version: 1.0.0
+  description: Country-specific KYC/KYB requirement matrices, verification documents, active session management and API key rotation grace windows.
+paths:
+  /ops/v1/kyc-rules:
+    get:
+      summary: List country KYC/KYB requirement rules
+      responses:
+        '200':
+          description: Country rule list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CountryRule'
+  /ops/v1/kyc-rules/{country}:
+    get:
+      summary: Get country KYC/KYB requirement matrix
+      parameters:
+        - name: country
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Rule details
+    put:
+      summary: Configure country KYC/KYB requirement matrix
+      parameters:
+        - name: country
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CountryRule'
+      responses:
+        '200':
+          description: Updated rule
+  /ops/v1/merchants/{merchantId}/kyc/status:
+    get:
+      summary: Evaluate KYC completeness for a merchant against its country rules
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Completeness evaluation
+  /ops/v1/merchants/{merchantId}/kyc/documents:
+    get:
+      summary: List submitted KYC/KYB verification documents
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Verification documents
+    post:
+      summary: Submit a KYC/KYB verification document
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Document submitted
+  /ops/v1/merchants/{merchantId}/kyc/documents/{documentId}/verify:
+    post:
+      summary: Verify a submitted KYC/KYB document
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Document verified
+  /ops/v1/merchants/{merchantId}/kyc/documents/{documentId}/reject:
+    post:
+      summary: Reject a submitted KYC/KYB document
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Document rejected
+  /ops/v1/merchants/{merchantId}/sessions:
+    get:
+      summary: List active merchant member sessions
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Active sessions
+  /ops/v1/merchants/{merchantId}/sessions/{sessionId}:
+    delete:
+      summary: Revoke a specific merchant member session
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Session revoked
+  /ops/v1/merchants/{merchantId}/api-keys/{keyId}/rotate:
+    post:
+      summary: Rotate an API key with an optional grace window for the previous key
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Replacement API key issued
+components:
+  schemas:
+    CountryRule:
+      type: object
+      required: [country, requiredDocuments, enforceOnApprove]
+      properties:
+        country:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        requiredDocuments:
+          type: array
+          items:
+            type: string
+        requireTaxId:
+          type: boolean
+        maxDocumentAgeDays:
+          type: integer
+          minimum: 1
+        enforceOnApprove:
+          type: boolean
+        notes:
+          type: string

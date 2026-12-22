@@ -16,6 +16,8 @@ PROVIDER_PORT = os.getenv("LOCAL_PROVIDER_PORT", "8081")
 REPORTING_PORT = os.getenv("LOCAL_REPORTING_PORT", "8082")
 GATEWAY_PORT = os.getenv("LOCAL_GATEWAY_PORT", "8083")
 NOTIFICATION_PORT = os.getenv("LOCAL_NOTIFICATION_PORT", "8084")
+MERCHANT_PORT = os.getenv("LOCAL_MERCHANT_PORT", "8085")
+RISK_PORT = os.getenv("LOCAL_RISK_PORT", "8086")
 
 
 def run(*command, **kwargs):
@@ -49,33 +51,46 @@ def start_database():
         "-o", f"-p {DB_PORT} -h 127.0.0.1 -k /tmp", "-w", "start")
 
 
-def ensure_database():
+def ensure_databases():
     base = ("psql", "-h", "127.0.0.1", "-p", DB_PORT, "-U", "meridian")
-    result = run(*base, "-d", "postgres", "-Atc",
-                 "SELECT 1 FROM pg_database WHERE datname='meridian'", capture_output=True, text=True)
-    if result.stdout.strip() != "1":
-        run("createdb", "-h", "127.0.0.1", "-p", DB_PORT, "-U", "meridian", "meridian")
+    for dbname in ("meridian", "meridian_merchants", "meridian_risk"):
+        result = run(*base, "-d", "postgres", "-Atc",
+                     f"SELECT 1 FROM pg_database WHERE datname='{dbname}'", capture_output=True, text=True)
+        if result.stdout.strip() != "1":
+            run("createdb", "-h", "127.0.0.1", "-p", DB_PORT, "-U", "meridian", dbname)
 
 
 def launch():
     STATE.mkdir(parents=True, exist_ok=True)
-    run("make", "build")
+    if os.getenv("SKIP_BUILD") != "true":
+        run("make", "build")
     processes = []
     started_database = False
     try:
         start_database()
         started_database = True
-        ensure_database()
+        ensure_databases()
         environment = os.environ.copy()
         environment.setdefault("PROVIDER_SECRET", "local-simulation-secret")
         environment.setdefault("OPS_SECRET", "local-ops-secret")
+        environment.setdefault("INTERNAL_SECRET", "local-internal-secret")
         environment.setdefault("NOTIFICATION_SECRET", "local-notification-secret")
         environment.setdefault("WEBHOOK_ALLOWED_ORIGINS", f"http://127.0.0.1:{NOTIFICATION_PORT}")
         environment.setdefault("LEGACY_MERCHANT_ACCESS", "true")
+        environment.setdefault("ALLOW_LEGACY_OPS_SECRET", "true")
+        environment.setdefault("KAFKA_ENABLED", "false")
         environment.update({
             "DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian",
             "DATABASE_USER": "meridian",
+            "MERCHANT_DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian_merchants",
+            "MERCHANT_DATABASE_USER": "meridian",
+            "RISK_DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian_risk",
+            "RISK_DATABASE_USER": "meridian",
             "CORE_PORT": CORE_PORT,
+            "MERCHANT_PORT": MERCHANT_PORT,
+            "RISK_PORT": RISK_PORT,
+            "MERCHANT_MANAGEMENT_URL": f"http://127.0.0.1:{MERCHANT_PORT}",
+            "RISK_ENGINE_URL": f"http://127.0.0.1:{RISK_PORT}",
             "PROVIDER_BIND": f"127.0.0.1:{PROVIDER_PORT}",
             "PROVIDER_URL": f"http://127.0.0.1:{PROVIDER_PORT}",
             "CALLBACK_URL": f"http://127.0.0.1:{CORE_PORT}/internal/v1/provider-callbacks",
@@ -87,16 +102,22 @@ def launch():
             "NOTIFICATION_BIND": f"127.0.0.1:{NOTIFICATION_PORT}",
         })
         processes.append(subprocess.Popen([str(ROOT / ".local" / "provider-gateway")], cwd=ROOT, env=environment))
+        processes.append(subprocess.Popen(["java", "-jar", "services/merchant-management/target/merchant-management-0.1.0.jar"],
+                                          cwd=ROOT, env=environment))
+        processes.append(subprocess.Popen(["java", "-jar", "services/risk-engine/target/risk-engine-0.1.0.jar"],
+                                          cwd=ROOT, env=environment))
         processes.append(subprocess.Popen(["java", "-jar", "services/financial-core/target/financial-core-0.1.0.jar"],
                                           cwd=ROOT, env=environment))
         processes.append(subprocess.Popen([str(ROOT / ".local" / "reporting-worker")], cwd=ROOT, env=environment))
         processes.append(subprocess.Popen([str(ROOT / ".local" / "notification-service")], cwd=ROOT, env=environment))
         processes.append(subprocess.Popen([str(ROOT / ".local" / "merchant-gateway")], cwd=ROOT, env=environment))
-        healthy(f"http://127.0.0.1:{CORE_PORT}/health", processes)
+        healthy(f"http://127.0.0.1:{MERCHANT_PORT}/ready", processes)
+        healthy(f"http://127.0.0.1:{RISK_PORT}/ready", processes)
+        healthy(f"http://127.0.0.1:{CORE_PORT}/ready", processes)
         healthy(f"http://127.0.0.1:{PROVIDER_PORT}/health", processes)
         healthy(f"http://127.0.0.1:{REPORTING_PORT}/health", processes)
         healthy(f"http://127.0.0.1:{NOTIFICATION_PORT}/health", processes)
-        healthy(f"http://127.0.0.1:{GATEWAY_PORT}/health", processes)
+        healthy(f"http://127.0.0.1:{GATEWAY_PORT}/ready", processes)
         print(f"Merchant portal: http://127.0.0.1:{GATEWAY_PORT}/merchant/")
         print(f"Operations portal: http://127.0.0.1:{GATEWAY_PORT}/operations/")
         print("Meridian Pay is ready. Press Ctrl+C to stop.", flush=True)

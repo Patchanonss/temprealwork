@@ -11,6 +11,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
+JAVA_MIGRATORS = (
+    ("financial-core", "services/financial-core/src/main/resources/db/migration",
+     "services/financial-core/src/main/java/io/meridian/financial/persistence/SchemaMigrator.java"),
+    ("merchant-management", "services/merchant-management/src/main/resources/db/migration",
+     "services/merchant-management/src/main/java/io/meridian/merchant/persistence/SchemaMigrator.java"),
+    ("risk-engine", "services/risk-engine/src/main/resources/db/migration",
+     "services/risk-engine/src/main/java/io/meridian/risk/persistence/SchemaMigrator.java"),
+)
+
 
 def references(value, document, path):
     if isinstance(value, dict):
@@ -53,16 +62,19 @@ def check():
         if not set(schema.get('required', [])).issubset(schema.get('properties', {})):
             raise ValueError(f'{path}: required property missing from properties')
         references(schema, schema, path)
-    migration_dir = ROOT / 'services/financial-core/src/main/resources/db/migration'
-    actual = sorted(p.name for p in migration_dir.glob('*.sql'))
-    migrator = (ROOT / 'services/financial-core/src/main/java/io/meridian/financial/persistence/SchemaMigrator.java').read_text()
-    registered = re.findall(r'"(V\d+__[^"/]+\.sql)"', migrator)
-    versions = [re.fullmatch(r'V(\d{3})__[a-z0-9_]+\.sql', name) for name in actual]
-    if not actual or not all(versions) or len({m.group(1) for m in versions}) != len(actual):
-        raise ValueError('Invalid or duplicate migration versions')
-    if actual != registered:
-        raise ValueError('Migration files differ from ordered SchemaMigrator registration')
-    print(f'Checked {len(paths)} OpenAPI documents, {len(schemas)} event schemas and {len(actual)} migrations')
+    total_migrations = 0
+    for service, migration_rel, migrator_rel in JAVA_MIGRATORS:
+        migration_dir = ROOT / migration_rel
+        actual = sorted(p.name for p in migration_dir.glob('*.sql'))
+        migrator = (ROOT / migrator_rel).read_text()
+        registered = re.findall(r'"(V\d+__[^"/]+\.sql)"', migrator)
+        versions = [re.fullmatch(r'V(\d{3})__[a-z0-9_]+\.sql', name) for name in actual]
+        if not actual or not all(versions) or len({m.group(1) for m in versions}) != len(actual):
+            raise ValueError(f'{service}: invalid or duplicate migration versions')
+        if actual != registered:
+            raise ValueError(f'{service}: migration files differ from ordered SchemaMigrator registration')
+        total_migrations += len(actual)
+    print(f'Checked {len(paths)} OpenAPI documents, {len(schemas)} event schemas and {total_migrations} migrations across {len(JAVA_MIGRATORS)} services')
 
 
 if __name__ == '__main__':

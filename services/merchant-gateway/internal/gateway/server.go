@@ -25,6 +25,8 @@ var requestIDPattern = regexp.MustCompile("^[A-Za-z0-9_-]{1,100}$")
 type Config struct {
 	CoreURL             string
 	ReportingURL        string
+	MerchantURL         string
+	RiskURL             string
 	MerchantDirectory   string
 	OperationsDirectory string
 }
@@ -32,6 +34,8 @@ type Config struct {
 type Server struct {
 	core       *httputil.ReverseProxy
 	reporting  *httputil.ReverseProxy
+	merchantMS *httputil.ReverseProxy
+	risk       *httputil.ReverseProxy
 	merchant   http.Handler
 	operations http.Handler
 	readiness  []string
@@ -46,11 +50,41 @@ func New(config Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{core: core, reporting: reporting,
-		readiness:  []string{strings.TrimRight(config.CoreURL, "/") + "/ready", strings.TrimRight(config.ReportingURL, "/") + "/health"},
+	merchantURL := config.MerchantURL
+	if merchantURL == "" {
+		merchantURL = config.CoreURL
+	}
+	riskURL := config.RiskURL
+	if riskURL == "" {
+		riskURL = config.CoreURL
+	}
+	merchantMS, err := proxy(merchantURL)
+	if err != nil {
+		return nil, err
+	}
+	risk, err := proxy(riskURL)
+	if err != nil {
+		return nil, err
+	}
+	readiness := []string{
+		strings.TrimRight(config.CoreURL, "/") + "/ready",
+		strings.TrimRight(config.ReportingURL, "/") + "/health",
+	}
+	if config.MerchantURL != "" {
+		readiness = append(readiness, strings.TrimRight(config.MerchantURL, "/")+"/ready")
+	}
+	if config.RiskURL != "" {
+		readiness = append(readiness, strings.TrimRight(config.RiskURL, "/")+"/ready")
+	}
+	return &Server{
+		core:       core,
+		reporting:  reporting,
+		merchantMS: merchantMS,
+		risk:       risk,
+		readiness:  readiness,
 		merchant:   http.StripPrefix("/merchant/", http.FileServer(http.Dir(config.MerchantDirectory))),
-		operations: http.StripPrefix("/operations/", http.FileServer(http.Dir(config.OperationsDirectory)))}
-	return s, nil
+		operations: http.StripPrefix("/operations/", http.FileServer(http.Dir(config.OperationsDirectory))),
+	}, nil
 }
 
 func proxy(raw string) (*httputil.ReverseProxy, error) {
@@ -68,6 +102,7 @@ func proxy(raw string) (*httputil.ReverseProxy, error) {
 			request.SetXForwarded()
 			request.Out.Header.Del("X-Provider-Secret")
 			request.Out.Header.Del("X-Notification-Secret")
+			request.Out.Header.Del("X-Internal-Secret")
 			if !strings.HasPrefix(request.In.URL.Path, "/ops/") {
 				request.Out.Header.Del("X-Ops-Secret")
 			}
@@ -147,18 +182,79 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !readBody(w, r) {
 			return
 		}
+		s.merchantMS.ServeHTTP(w, r)
+	case p == "/ops/v1/operators/sessions" || p == "/ops/v1/operators/sessions/current":
+		if !readBody(w, r) {
+			return
+		}
+		s.merchantMS.ServeHTTP(w, r)
+	case p == "/ops/v1/operational-health":
+		if !hasOpsAuth(r) {
+			fail(w, 401, "unauthorized")
+			return
+		}
 		s.core.ServeHTTP(w, r)
-	case p == "/ops/v1/operational-health" || p == "/ops/v1/merchants" || strings.HasPrefix(p, "/ops/v1/merchants/"):
-		if r.Header.Get("X-Ops-Secret") == "" {
+	case p == "/ops/v1/operators" || strings.HasPrefix(p, "/ops/v1/operators/") ||
+		p == "/ops/v1/approvals" || strings.HasPrefix(p, "/ops/v1/approvals/") ||
+		p == "/ops/v1/kyc-rules" || strings.HasPrefix(p, "/ops/v1/kyc-rules/"):
+		if !hasOpsAuth(r) {
 			fail(w, 401, "unauthorized")
 			return
 		}
 		if !readBody(w, r) {
 			return
 		}
-		s.core.ServeHTTP(w, r)
+		s.merchantMS.ServeHTTP(w, r)
+	case p == "/ops/v1/merchants" || strings.HasPrefix(p, "/ops/v1/merchants/"):
+		if !hasOpsAuth(r) {
+			fail(w, 401, "unauthorized")
+			return
+		}
+		if !readBody(w, r) {
+			return
+		}
+		if isRiskRoute(p) {
+			s.risk.ServeHTTP(w, r)
+		} else if isMerchantRoute(p) {
+			s.merchantMS.ServeHTTP(w, r)
+		} else {
+			s.core.ServeHTTP(w, r)
+		}
 	default:
 		fail(w, 404, "route_not_found")
+	}
+}
+
+func hasOpsAuth(r *http.Request) bool {
+	return r.Header.Get("X-Ops-Secret") != "" || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+func isRiskRoute(p string) bool {
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	// /ops/v1/merchants/{merchantId}/{segment}...
+	if len(parts) < 5 {
+		return false
+	}
+	switch parts[4] {
+	case "risk-policies", "risk-assessments", "risk-rules", "risk-tier":
+		return true
+	default:
+		return false
+	}
+}
+
+func isMerchantRoute(p string) bool {
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	// /ops/v1/merchants
+	if len(parts) <= 4 {
+		return true
+	}
+	// /ops/v1/merchants/{merchantId}/{segment}...
+	switch parts[4] {
+	case "submit", "approve", "reject", "suspend", "resume", "reviews", "api-keys", "members", "kyc", "sessions":
+		return true
+	default:
+		return false
 	}
 }
 

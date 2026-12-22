@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Meridian risk event v1",
+  "description": "Kafka envelope emitted by risk-engine to meridian.risk.events.v1, partitioned by merchantId.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "sourceService",
+    "merchantId",
+    "aggregateType",
+    "aggregateId",
+    "occurredAt",
+    "correlationId",
+    "data"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "risk.allow",
+        "risk.review",
+        "risk.block",
+        "risk.approved",
+        "risk.rejected",
+        "risk.assigned",
+        "risk.escalated",
+        "risk.policy_updated",
+        "risk.rule_updated",
+        "risk.shadow_hit"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "sourceService": {
+      "type": "string",
+      "const": "risk-engine"
+    },
+    "merchantId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "aggregateType": {
+      "type": "string",
+      "enum": ["RISK_ASSESSMENT", "RISK_POLICY", "RISK_RULE"]
+    },
+    "aggregateId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$"
+    },
+    "actorId": {
+      "type": ["string", "null"],
+      "maxLength": 120
+    },
+    "data": {
+      "type": "object",
+      "required": ["merchantId"],
+      "additionalProperties": true,
+      "properties": {
+        "assessmentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "merchantId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,100}$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "amountMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ALLOW", "REVIEW", "BLOCK", "APPROVED", "REJECTED"]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "assignee": {
+          "type": ["string", "null"]
+        },
+        "policyRevision": {
+          "type": ["integer", "null"]
+        },
+        "observedVelocity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observedExposureMinor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shadowRulesTriggered": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

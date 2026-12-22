@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-BASE = os.getenv("CORE_URL", "http://localhost:8080").rstrip("/")
+BASE = os.getenv("GATEWAY_URL", "http://127.0.0.1:8083").rstrip("/")
 OPS_SECRET = os.getenv("OPS_SECRET", "local-ops-secret")
 
 
