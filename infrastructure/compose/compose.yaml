@@ -38,6 +38,19 @@ services:
       retries: 20
     volumes:
       - risk-data:/var/lib/postgresql/data
+  database-settlements:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: meridian_settlements
+      POSTGRES_USER: meridian
+      POSTGRES_PASSWORD: meridian
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meridian -d meridian_settlements"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - settlement-data:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
@@ -109,6 +122,25 @@ services:
         condition: service_started
       kafka:
         condition: service_healthy
+  settlement-operations:
+    build: ../../services/settlement-operations
+    environment:
+      SETTLEMENT_DATABASE_URL: jdbc:postgresql://database-settlements:5432/meridian_settlements
+      MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
+      OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
+      ALLOW_LEGACY_OPS_SECRET: ${ALLOW_LEGACY_OPS_SECRET:-true}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "127.0.0.1:8087:8087"
+    depends_on:
+      database-settlements:
+        condition: service_healthy
+      merchant-management:
+        condition: service_started
+      kafka:
+        condition: service_healthy
   financial-core:
     build: ../../services/financial-core
     environment:
@@ -116,6 +148,7 @@ services:
       PROVIDER_URL: http://provider-gateway:8081
       MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
       RISK_ENGINE_URL: http://risk-engine:8086
+      SETTLEMENT_OPERATIONS_URL: http://settlement-operations:8087
       NOTIFICATION_SECRET: ${NOTIFICATION_SECRET:-local-notification-secret}
       WEBHOOK_ALLOWED_ORIGINS: ${WEBHOOK_ALLOWED_ORIGINS:-http://notification-service:8084}
       OPS_SECRET: ${OPS_SECRET:-local-ops-secret}
@@ -137,6 +170,8 @@ services:
       merchant-management:
         condition: service_started
       risk-engine:
+        condition: service_started
+      settlement-operations:
         condition: service_started
       kafka:
         condition: service_healthy
@@ -179,16 +214,19 @@ services:
       REPORTING_URL: http://reporting-worker:8082
       MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
       RISK_ENGINE_URL: http://risk-engine:8086
+      SETTLEMENT_OPERATIONS_URL: http://settlement-operations:8087
     ports:
       - "127.0.0.1:8083:8083"
     depends_on:
       - financial-core
       - merchant-management
       - risk-engine
+      - settlement-operations
       - reporting-worker
 volumes:
   financial-data:
   merchant-data:
   risk-data:
+  settlement-data:
   kafka-data:
   processor-data:

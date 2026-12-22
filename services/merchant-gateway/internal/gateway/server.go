@@ -27,6 +27,7 @@ type Config struct {
 	ReportingURL        string
 	MerchantURL         string
 	RiskURL             string
+	SettlementURL       string
 	MerchantDirectory   string
 	OperationsDirectory string
 }
@@ -36,6 +37,7 @@ type Server struct {
 	reporting  *httputil.ReverseProxy
 	merchantMS *httputil.ReverseProxy
 	risk       *httputil.ReverseProxy
+	settlement *httputil.ReverseProxy
 	merchant   http.Handler
 	operations http.Handler
 	readiness  []string
@@ -58,11 +60,19 @@ func New(config Config) (http.Handler, error) {
 	if riskURL == "" {
 		riskURL = config.CoreURL
 	}
+	settlementURL := config.SettlementURL
+	if settlementURL == "" {
+		settlementURL = config.CoreURL
+	}
 	merchantMS, err := proxy(merchantURL)
 	if err != nil {
 		return nil, err
 	}
 	risk, err := proxy(riskURL)
+	if err != nil {
+		return nil, err
+	}
+	settlement, err := proxy(settlementURL)
 	if err != nil {
 		return nil, err
 	}
@@ -76,11 +86,15 @@ func New(config Config) (http.Handler, error) {
 	if config.RiskURL != "" {
 		readiness = append(readiness, strings.TrimRight(config.RiskURL, "/")+"/ready")
 	}
+	if config.SettlementURL != "" {
+		readiness = append(readiness, strings.TrimRight(config.SettlementURL, "/")+"/ready")
+	}
 	return &Server{
 		core:       core,
 		reporting:  reporting,
 		merchantMS: merchantMS,
 		risk:       risk,
+		settlement: settlement,
 		readiness:  readiness,
 		merchant:   http.StripPrefix("/merchant/", http.FileServer(http.Dir(config.MerchantDirectory))),
 		operations: http.StripPrefix("/operations/", http.FileServer(http.Dir(config.OperationsDirectory))),
@@ -175,6 +189,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasSuffix(p, "/reports/statement.csv") {
 			s.reporting.ServeHTTP(w, r)
+		} else if isMerchantSettlementRoute(p) {
+			s.settlement.ServeHTTP(w, r)
 		} else {
 			s.core.ServeHTTP(w, r)
 		}
@@ -205,6 +221,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.merchantMS.ServeHTTP(w, r)
+	case p == "/ops/v1/disputes/deadline-queue":
+		if !hasOpsAuth(r) {
+			fail(w, 401, "unauthorized")
+			return
+		}
+		s.settlement.ServeHTTP(w, r)
 	case p == "/ops/v1/merchants" || strings.HasPrefix(p, "/ops/v1/merchants/"):
 		if !hasOpsAuth(r) {
 			fail(w, 401, "unauthorized")
@@ -217,6 +239,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.risk.ServeHTTP(w, r)
 		} else if isMerchantRoute(p) {
 			s.merchantMS.ServeHTTP(w, r)
+		} else if isOpsSettlementRoute(p) {
+			s.settlement.ServeHTTP(w, r)
 		} else {
 			s.core.ServeHTTP(w, r)
 		}
@@ -253,6 +277,40 @@ func isMerchantRoute(p string) bool {
 	switch parts[4] {
 	case "submit", "approve", "reject", "suspend", "resume", "reviews", "api-keys", "members", "kyc", "sessions":
 		return true
+	default:
+		return false
+	}
+}
+
+func isOpsSettlementRoute(p string) bool {
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	if len(parts) < 5 {
+		return false
+	}
+	switch parts[4] {
+	case "fee-schedule", "fees", "reserve-policy", "reserves", "holds",
+		"settlement-schedule", "settlement-batches", "payout-policy",
+		"payout-governance", "ledger", "adjustments", "reconciliation-exceptions",
+		"dispute-cases":
+		return true
+	default:
+		return false
+	}
+}
+
+func isMerchantSettlementRoute(p string) bool {
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	// /v1/merchants/{merchantId}/{segment}...
+	if len(parts) < 4 {
+		return false
+	}
+	switch parts[3] {
+	case "reserves", "holds":
+		return true
+	case "balances":
+		return len(parts) >= 6 && parts[5] == "extended"
+	case "payments":
+		return len(parts) >= 6 && parts[5] == "refund-allocation"
 	default:
 		return false
 	}

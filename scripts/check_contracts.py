@@ -18,6 +18,8 @@ JAVA_MIGRATORS = (
      "services/merchant-management/src/main/java/io/meridian/merchant/persistence/SchemaMigrator.java"),
     ("risk-engine", "services/risk-engine/src/main/resources/db/migration",
      "services/risk-engine/src/main/java/io/meridian/risk/persistence/SchemaMigrator.java"),
+    ("settlement-operations", "services/settlement-operations/src/main/resources/db/migration",
+     "services/settlement-operations/src/main/java/io/meridian/settlement/persistence/SchemaMigrator.java"),
 )
 
 

@@ -45,6 +45,8 @@ meridian:
     enabled: ${REDIS_ENABLED:false}
   risk-engine-url: ${RISK_ENGINE_URL:http://127.0.0.1:8086}
   risk-timeout-ms: ${RISK_TIMEOUT_MS:1500}
+  settlement-operations-url: ${SETTLEMENT_OPERATIONS_URL:http://127.0.0.1:8087}
+  settlement-sync-enabled: ${SETTLEMENT_SYNC_ENABLED:true}
   settlement-delay-seconds: ${SETTLEMENT_DELAY_SECONDS:0}
   provider-url: ${PROVIDER_URL:http://127.0.0.1:8081}
   provider-secret: ${PROVIDER_SECRET:local-simulation-secret}

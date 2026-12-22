@@ -1,0 +1,43 @@
+server:
+  port: ${SETTLEMENT_PORT:8087}
+  address: ${SETTLEMENT_BIND:127.0.0.1}
+spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-unknown-properties: true
+    mapper:
+      allow-coercion-of-scalars: false
+  datasource:
+    url: ${SETTLEMENT_DATABASE_URL:jdbc:postgresql://localhost:5432/meridian_settlements}
+    username: ${SETTLEMENT_DATABASE_USER:meridian}
+    password: ${SETTLEMENT_DATABASE_PASSWORD:meridian}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: ${SETTLEMENT_KAFKA_GROUP:settlement-operations-v1}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+meridian:
+  ops-secret: ${OPS_SECRET:local-ops-secret}
+  internal-secret: ${INTERNAL_SECRET:local-internal-secret}
+  allow-legacy-ops-secret: ${ALLOW_LEGACY_OPS_SECRET:true}
+  merchant-management-url: ${MERCHANT_MANAGEMENT_URL:http://127.0.0.1:8085}
+  schedulers-enabled: ${SETTLEMENT_SCHEDULERS_ENABLED:true}
+  reserve-release-poll-ms: ${RESERVE_RELEASE_POLL_MS:5000}
+  batch-schedule-poll-ms: ${BATCH_SCHEDULE_POLL_MS:10000}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topic: ${SETTLEMENT_EVENTS_TOPIC:meridian.settlement.events.v1}
+    retry-topic: ${SETTLEMENT_EVENTS_RETRY_TOPIC:meridian.settlement.events.v1.retry}
+    dlt-topic: ${SETTLEMENT_EVENTS_DLT_TOPIC:meridian.settlement.events.v1.dlt}
+    payment-topic: ${PAYMENT_EVENTS_TOPIC:meridian.payment.events.v1}
+    outbox-max-attempts: ${OUTBOX_MAX_ATTEMPTS:5}
+    outbox-poll-ms: ${OUTBOX_POLL_MS:500}
+    outbox-retry-seconds: ${OUTBOX_RETRY_SECONDS:2}
+    outbox-batch-size: ${OUTBOX_BATCH_SIZE:50}

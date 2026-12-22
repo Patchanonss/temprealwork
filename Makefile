@@ -9,6 +9,7 @@ build: java-build go-build portal-build
 java-build:
 	"$(MAVEN)" -B -f services/merchant-management/pom.xml package
 	"$(MAVEN)" -B -f services/risk-engine/pom.xml package
+	"$(MAVEN)" -B -f services/settlement-operations/pom.xml package
 	"$(MAVEN)" -B -f services/financial-core/pom.xml package
 
 go-build:
@@ -31,6 +32,7 @@ test: java-test go-test portal-test contract-test simulation-test
 java-test:
 	"$(MAVEN)" -B -f services/merchant-management/pom.xml test
 	"$(MAVEN)" -B -f services/risk-engine/pom.xml test
+	"$(MAVEN)" -B -f services/settlement-operations/pom.xml test
 	"$(MAVEN)" -B -f services/financial-core/pom.xml test
 
 go-test:
@@ -58,6 +60,7 @@ integration:
 	python3 tests/end-to-end/phase4_test.py -v
 	python3 tests/end-to-end/phase5_test.py -v
 	python3 tests/end-to-end/phase7_test.py -v
+	python3 tests/end-to-end/phase8_test.py -v
 
 database-test:
 	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql -f tests/database/movement_constraints.sql -f tests/database/dispute_constraints.sql -f tests/database/webhook_constraints.sql
@@ -67,6 +70,7 @@ compose-database-test:
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/movement_constraints.sql
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/dispute_constraints.sql
 	$(COMPOSE) exec -T database psql -v ON_ERROR_STOP=1 -U meridian -d meridian < tests/database/webhook_constraints.sql
+	$(COMPOSE) exec -T database-settlements psql -v ON_ERROR_STOP=1 -U meridian -d meridian_settlements < tests/database/settlement_constraints.sql
 
 loc:
 	python3 scripts/count_loc.py

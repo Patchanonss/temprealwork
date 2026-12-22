@@ -36,6 +36,13 @@ func TestRoutingAndSecurity(t *testing.T) {
 		w.WriteHeader(205)
 	}))
 	defer risk.Close()
+	settlement := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Internal-Secret") != "" {
+			t.Error("internal secret forwarded to settlement-operations")
+		}
+		w.WriteHeader(206)
+	}))
+	defer settlement.Close()
 
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("portal"), 0600); err != nil {
@@ -46,6 +53,7 @@ func TestRoutingAndSecurity(t *testing.T) {
 		ReportingURL:        reports.URL,
 		MerchantURL:         merchantMS.URL,
 		RiskURL:             risk.URL,
+		SettlementURL:       settlement.URL,
 		MerchantDirectory:   dir,
 		OperationsDirectory: dir,
 	})
@@ -73,6 +81,14 @@ func TestRoutingAndSecurity(t *testing.T) {
 		{"/ops/v1/merchants/m1/risk-rules", false, true, 205},
 		{"/ops/v1/merchants/m1/risk-assessments", false, true, 205},
 		{"/ops/v1/merchants/m1/disputes", true, false, 202},
+		{"/ops/v1/disputes/deadline-queue", false, true, 206},
+		{"/ops/v1/merchants/m1/fee-schedule", false, true, 206},
+		{"/ops/v1/merchants/m1/settlement-batches/run", false, true, 206},
+		{"/ops/v1/merchants/m1/payout-governance", false, true, 206},
+		{"/ops/v1/merchants/m1/adjustments", false, true, 206},
+		{"/v1/merchants/m1/balances/USD/extended", true, false, 206},
+		{"/v1/merchants/m1/payments/p1/refund-allocation", true, false, 206},
+		{"/v1/merchants/m1/reserves", true, false, 206},
 		{"/ops/v1/approvals", false, true, 204},
 		{"/ops/v1/kyc-rules/US", false, true, 204},
 		{"/merchant/", false, false, 200},

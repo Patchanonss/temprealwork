@@ -26,6 +26,7 @@ func main() {
 		ReportingURL:        env("REPORTING_URL", "http://127.0.0.1:8082"),
 		MerchantURL:         env("MERCHANT_MANAGEMENT_URL", "http://127.0.0.1:8085"),
 		RiskURL:             env("RISK_ENGINE_URL", "http://127.0.0.1:8086"),
+		SettlementURL:       env("SETTLEMENT_OPERATIONS_URL", "http://127.0.0.1:8087"),
 		MerchantDirectory:   env("MERCHANT_PORTAL_DIR", "apps/merchant-portal/dist"),
 		OperationsDirectory: env("OPERATIONS_PORTAL_DIR", "apps/operations-portal/dist"),
 	})

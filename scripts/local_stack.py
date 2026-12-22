@@ -18,6 +18,7 @@ GATEWAY_PORT = os.getenv("LOCAL_GATEWAY_PORT", "8083")
 NOTIFICATION_PORT = os.getenv("LOCAL_NOTIFICATION_PORT", "8084")
 MERCHANT_PORT = os.getenv("LOCAL_MERCHANT_PORT", "8085")
 RISK_PORT = os.getenv("LOCAL_RISK_PORT", "8086")
+SETTLEMENT_PORT = os.getenv("LOCAL_SETTLEMENT_PORT", "8087")
 
 
 def run(*command, **kwargs):
@@ -53,7 +54,7 @@ def start_database():
 
 def ensure_databases():
     base = ("psql", "-h", "127.0.0.1", "-p", DB_PORT, "-U", "meridian")
-    for dbname in ("meridian", "meridian_merchants", "meridian_risk"):
+    for dbname in ("meridian", "meridian_merchants", "meridian_risk", "meridian_settlements"):
         result = run(*base, "-d", "postgres", "-Atc",
                      f"SELECT 1 FROM pg_database WHERE datname='{dbname}'", capture_output=True, text=True)
         if result.stdout.strip() != "1":
@@ -89,11 +90,15 @@ def launch():
             "MERCHANT_DATABASE_USER": "meridian",
             "RISK_DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian_risk",
             "RISK_DATABASE_USER": "meridian",
+            "SETTLEMENT_DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian_settlements",
+            "SETTLEMENT_DATABASE_USER": "meridian",
             "CORE_PORT": CORE_PORT,
             "MERCHANT_PORT": MERCHANT_PORT,
             "RISK_PORT": RISK_PORT,
+            "SETTLEMENT_PORT": SETTLEMENT_PORT,
             "MERCHANT_MANAGEMENT_URL": f"http://127.0.0.1:{MERCHANT_PORT}",
             "RISK_ENGINE_URL": f"http://127.0.0.1:{RISK_PORT}",
+            "SETTLEMENT_OPERATIONS_URL": f"http://127.0.0.1:{SETTLEMENT_PORT}",
             "PROVIDER_BIND": f"127.0.0.1:{PROVIDER_PORT}",
             "PROVIDER_URL": f"http://127.0.0.1:{PROVIDER_PORT}",
             "CALLBACK_URL": f"http://127.0.0.1:{CORE_PORT}/internal/v1/provider-callbacks",
@@ -109,6 +114,8 @@ def launch():
                                           cwd=ROOT, env=environment))
         processes.append(subprocess.Popen(["java", "-jar", "services/risk-engine/target/risk-engine-0.1.0.jar"],
                                           cwd=ROOT, env=environment))
+        processes.append(subprocess.Popen(["java", "-jar", "services/settlement-operations/target/settlement-operations-0.1.0.jar"],
+                                          cwd=ROOT, env=environment))
         processes.append(subprocess.Popen(["java", "-jar", "services/financial-core/target/financial-core-0.1.0.jar"],
                                           cwd=ROOT, env=environment))
         processes.append(subprocess.Popen([str(ROOT / ".local" / "reporting-worker")], cwd=ROOT, env=environment))
@@ -116,6 +123,7 @@ def launch():
         processes.append(subprocess.Popen([str(ROOT / ".local" / "merchant-gateway")], cwd=ROOT, env=environment))
         healthy(f"http://127.0.0.1:{MERCHANT_PORT}/ready", processes)
         healthy(f"http://127.0.0.1:{RISK_PORT}/ready", processes)
+        healthy(f"http://127.0.0.1:{SETTLEMENT_PORT}/ready", processes)
         healthy(f"http://127.0.0.1:{CORE_PORT}/ready", processes)
         healthy(f"http://127.0.0.1:{PROVIDER_PORT}/health", processes)
         healthy(f"http://127.0.0.1:{REPORTING_PORT}/health", processes)

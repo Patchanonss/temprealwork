@@ -3,6 +3,7 @@ package io.meridian.financial.application;
 import io.meridian.financial.domain.*;
 import io.meridian.financial.integration.MerchantClient;
 import io.meridian.financial.integration.RiskClient;
+import io.meridian.financial.integration.SettlementClient;
 import io.meridian.financial.persistence.FinancialStore;
 import io.meridian.financial.provider.ProviderClient;
 import io.meridian.financial.routing.RoutingStore;
@@ -22,16 +23,18 @@ public class PaymentService {
     private final ProviderClient provider;
     private final RiskClient risk;
     private final MerchantClient merchants;
+    private final SettlementClient settlements;
     private final RoutingStore routing;
     private record AuthorizationAttempt(PaymentCommand command, RiskClient.Decision denied) {}
 
     public PaymentService(FinancialStore store, TransactionTemplate transactions, ProviderClient provider,
-                          RiskClient risk, MerchantClient merchants, RoutingStore routing) {
+                          RiskClient risk, MerchantClient merchants, SettlementClient settlements, RoutingStore routing) {
         this.store = store;
         this.transactions = transactions;
         this.provider = provider;
         this.risk = risk;
         this.merchants = merchants;
+        this.settlements = settlements;
         this.routing = routing;
     }
 
@@ -129,7 +132,7 @@ public class PaymentService {
         if (result == null || result.commandId() == null || result.outcome() == null) {
             throw new DomainException("invalid_provider_result", "Provider result is incomplete", 400);
         }
-        return transactions.execute(tx -> {
+        Payment completed = transactions.execute(tx -> {
             PaymentCommand reference = store.command(result.commandId()).orElseThrow(() ->
                     new DomainException("command_not_found", "Unknown provider command", 404));
             Payment payment = owned(reference.merchantId(), reference.paymentId(), true);
@@ -154,6 +157,10 @@ public class PaymentService {
             store.event(command, updated, eventType(command.operation(), result.outcome()));
             return updated;
         });
+        if (result.operation() == Payment.Operation.CAPTURE && result.outcome() == Payment.Outcome.APPROVED) {
+            settlements.syncCapture(completed);
+        }
+        return completed;
     }
 
     private String eventType(Payment.Operation operation, Payment.Outcome outcome) {

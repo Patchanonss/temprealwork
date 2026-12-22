@@ -20,6 +20,7 @@ jobs:
             services/financial-core/pom.xml
             services/merchant-management/pom.xml
             services/risk-engine/pom.xml
+            services/settlement-operations/pom.xml
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
@@ -39,7 +40,7 @@ jobs:
       - name: Wait for services
         run: |
           for attempt in $(seq 1 90); do
-            if curl --fail --silent http://127.0.0.1:8080/ready && curl --fail --silent http://127.0.0.1:8081/health && curl --fail --silent http://127.0.0.1:8082/health && curl --fail --silent http://127.0.0.1:8083/ready && curl --fail --silent http://127.0.0.1:8084/health && curl --fail --silent http://127.0.0.1:8085/ready && curl --fail --silent http://127.0.0.1:8086/ready; then
+            if curl --fail --silent http://127.0.0.1:8080/ready && curl --fail --silent http://127.0.0.1:8081/health && curl --fail --silent http://127.0.0.1:8082/health && curl --fail --silent http://127.0.0.1:8083/ready && curl --fail --silent http://127.0.0.1:8084/health && curl --fail --silent http://127.0.0.1:8085/ready && curl --fail --silent http://127.0.0.1:8086/ready && curl --fail --silent http://127.0.0.1:8087/ready; then
               exit 0
             fi
             sleep 2

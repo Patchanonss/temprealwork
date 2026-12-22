@@ -1,0 +1,563 @@
+openapi: 3.0.3
+info:
+  title: Meridian Settlement Operations API
+  version: 1.0.0
+  description: >
+    Dedicated settlement-operations service owning merchant fee schedules, rolling reserves,
+    manual holds, scheduled settlement batches, payout governance with 4-eyes audit history,
+    refund allocation breakdowns, dispute deadline queue, fee mismatch details, and
+    operator-approved compensating adjustment journals.
+paths:
+  /ops/v1/merchants/{merchantId}/fee-schedule:
+    get:
+      summary: Get merchant pricing and fee schedule for a currency
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: currency
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Active fee schedule
+    put:
+      summary: Create or update merchant fee schedule with volume tiers
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved fee schedule
+  /ops/v1/merchants/{merchantId}/fees/calculate:
+    post:
+      summary: Preview interchange, processing and fixed fee breakdown for a settlement
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Exact minor-unit fee breakdown
+  /ops/v1/merchants/{merchantId}/reserve-policy:
+    get:
+      summary: Get rolling reserve policy for a currency
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: currency
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reserve policy
+    put:
+      summary: Configure rolling reserve percentage and hold duration
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated reserve policy
+  /ops/v1/merchants/{merchantId}/reserves:
+    get:
+      summary: List rolling reserves and release status
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reserve schedule
+  /ops/v1/merchants/{merchantId}/reserves/release-due:
+    post:
+      summary: Release all matured rolling reserves whose releaseAt <= now
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Released reserve records
+  /ops/v1/merchants/{merchantId}/holds:
+    get:
+      summary: List manual ops holds for a merchant
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Holds list
+    post:
+      summary: Place a manual ops hold against merchant available funds
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Hold created with balanced journal entry
+  /ops/v1/merchants/{merchantId}/holds/{holdId}/release:
+    post:
+      summary: Release an active manual hold back to merchant available funds
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Hold released with balanced journal entry
+  /ops/v1/merchants/{merchantId}/settlement-schedule:
+    get:
+      summary: Get automated settlement batch schedule
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: currency
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Settlement schedule
+    put:
+      summary: Configure automated cutoff-based settlement batch schedule
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved schedule
+  /ops/v1/merchants/{merchantId}/settlement-batches:
+    get:
+      summary: List executed settlement batches
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Settlement batches
+  /ops/v1/merchants/{merchantId}/settlement-batches/run:
+    post:
+      summary: Execute a settlement batch over eligible captured payments with automatic fees and reserves
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Executed settlement batch
+  /ops/v1/merchants/{merchantId}/payout-policy:
+    get:
+      summary: Get payout approval thresholds
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: currency
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payout policy
+    put:
+      summary: Configure payout auto-approve and 4-eyes approval thresholds
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved payout policy
+  /ops/v1/merchants/{merchantId}/payout-governance:
+    get:
+      summary: List governed payout requests
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payout requests
+    post:
+      summary: Create a governed payout request (auto-approves under threshold or queues for 4-eyes)
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Governed payout record
+  /ops/v1/merchants/{merchantId}/payout-governance/{payoutId}/approve:
+    post:
+      summary: Approve a governed payout (enforces 4-eyes when above threshold)
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: payoutId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Approved payout
+  /ops/v1/merchants/{merchantId}/payout-governance/{payoutId}/reject:
+    post:
+      summary: Reject a governed payout
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: payoutId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Rejected payout
+  /ops/v1/merchants/{merchantId}/payout-governance/{payoutId}/execute:
+    post:
+      summary: Execute an approved governed payout with balanced double-entry journal
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: payoutId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Executed payout
+  /ops/v1/merchants/{merchantId}/payout-governance/{payoutId}/audit:
+    get:
+      summary: Retrieve payout approval audit history (FUND-203)
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: payoutId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audit trail
+  /ops/v1/disputes/deadline-queue:
+    get:
+      summary: Global dispute deadline queue sorted by earliest deadline (DSP-402)
+      parameters:
+        - name: dueWithinHours
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispute queue entries
+  /ops/v1/merchants/{merchantId}/dispute-cases:
+    post:
+      summary: Open a tracked dispute case with representment checklist
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Dispute case created
+  /ops/v1/merchants/{merchantId}/dispute-cases/{caseId}/checklist:
+    get:
+      summary: Retrieve evidence submission checklist for a dispute case
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Checklist items
+  /ops/v1/merchants/{merchantId}/dispute-cases/{caseId}/checklist/{itemKey}:
+    patch:
+      summary: Mark a checklist item submitted with evidence reference
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: itemKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated checklist item
+  /ops/v1/merchants/{merchantId}/dispute-cases/{caseId}/represent:
+    post:
+      summary: Transition dispute into REPRESENTED once checklist is complete
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Represented dispute case
+  /ops/v1/merchants/{merchantId}/reconciliation-exceptions:
+    post:
+      summary: Record a reconciliation exception with provider fee mismatch details (REC-404)
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Exception recorded
+    get:
+      summary: List reconciliation exceptions with fee mismatch detail
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Exception list
+  /ops/v1/merchants/{merchantId}/adjustments:
+    post:
+      summary: Request a 4-eyes compensating adjustment journal linked to a reconciliation exception
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Pending adjustment journal
+    get:
+      summary: List adjustment journal requests
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Adjustment journals
+  /ops/v1/merchants/{merchantId}/adjustments/{adjustmentId}/approve:
+    post:
+      summary: Peer-approve and post balanced compensating adjustment journal
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: adjustmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Posted adjustment journal
+  /ops/v1/merchants/{merchantId}/adjustments/{adjustmentId}/reject:
+    post:
+      summary: Reject a pending adjustment journal request
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: adjustmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Rejected adjustment journal
+  /ops/v1/merchants/{merchantId}/ledger/entries:
+    get:
+      summary: List operational double-entry journal entries for a merchant
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Journal entries with postings
+  /v1/merchants/{merchantId}/balances/{currency}/extended:
+    get:
+      summary: Extended 5-bucket merchant balance (pending, available, reserved, held, disputeDebt)
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: currency
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Extended balance snapshot
+  /v1/merchants/{merchantId}/payments/{paymentId}/refund-allocation:
+    get:
+      summary: Refund allocation breakdown across pending, available and reserved funds (FUND-201)
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Refund allocation breakdown
+  /v1/merchants/{merchantId}/reserves:
+    get:
+      summary: List merchant rolling reserves
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reserves
+  /v1/merchants/{merchantId}/holds:
+    get:
+      summary: List merchant holds
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Holds
+  /internal/v1/settlements/sync-capture:
+    post:
+      summary: Idempotent internal capture ingestion from financial-core
+      responses:
+        '200':
+          description: Capture projection recorded
