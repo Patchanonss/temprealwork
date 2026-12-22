@@ -34,19 +34,22 @@ def await_ready(base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--core', default=os.getenv('CORE_URL', 'http://127.0.0.1:8080'))
+    parser.add_argument('--merchant-url', default=os.getenv('MERCHANT_MANAGEMENT_URL', 'http://127.0.0.1:8085'))
     parser.add_argument('command', nargs=argparse.REMAINDER, help='explicit restart command after --')
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command:
         parser.error('restart command required')
     base = args.core.rstrip('/')
+    merchant_base = args.merchant_url.rstrip('/')
     await_ready(base)
+    await_ready(merchant_base)
     merchant_id = 'restart_' + uuid.uuid4().hex
-    merchant = request(base, '/ops/v1/merchants', {'merchantId': merchant_id, 'legalName': 'Restart Verification', 'country': 'US'})
+    merchant = request(merchant_base, '/ops/v1/merchants', {'merchantId': merchant_id, 'legalName': 'Restart Verification', 'country': 'US'})
     ops_path = '/ops/v1/merchants/' + merchant_id
     for action in ('submit', 'approve'):
-        merchant = request(base, ops_path + '/' + action, {})
-    key = request(base, ops_path + '/api-keys', {'name': 'restart', 'role': 'ADMIN'})
+        merchant = request(merchant_base, ops_path + '/' + action, {})
+    key = request(merchant_base, ops_path + '/api-keys', {'name': 'restart', 'role': 'ADMIN'})
     auth = {'Authorization': 'Bearer ' + key['token']}
     payment_path = '/v1/merchants/' + merchant_id + '/payments'
     payment = request(base, payment_path, {'amountMinor': 1000, 'currency': 'USD', 'scenario': 'TIMEOUT_ONCE'},
@@ -66,7 +69,7 @@ def main():
     after = request(base, '/ops/v1/operational-health')['migrations']
     if not before or before != after:
         raise RuntimeError('Migration history changed during restart')
-    if request(base, '/ops/v1/merchants/' + merchant_id) != merchant:
+    if request(merchant_base, '/ops/v1/merchants/' + merchant_id) != merchant:
         raise RuntimeError('Merchant state changed during restart')
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
