@@ -170,8 +170,13 @@ public class IdentityStore {
                 """, merchant, sessionId) == 1;
     }
 
-    public boolean revokeSession(String hash) {
-        return sql.update("UPDATE merchant_session SET revoked_at=COALESCE(revoked_at,now()) WHERE token_hash=?", hash) == 1;
+    public Optional<String> revokeSession(String hash) {
+        return sql.query("""
+                UPDATE merchant_session s SET revoked_at=COALESCE(s.revoked_at, now())
+                FROM merchant_member m
+                WHERE s.member_id = m.id AND s.token_hash=?
+                RETURNING m.merchant_id
+                """, (rs, n) -> rs.getString("merchant_id"), hash).stream().findFirst();
     }
 
     public void revokeCredentials(UUID member) {

@@ -79,6 +79,9 @@ def launch():
         environment.setdefault("LEGACY_MERCHANT_ACCESS", "true")
         environment.setdefault("ALLOW_LEGACY_OPS_SECRET", "true")
         environment.setdefault("KAFKA_ENABLED", "false")
+        environment.setdefault("REDIS_ENABLED", "false")
+        environment.setdefault("REDIS_HOST", "127.0.0.1")
+        environment.setdefault("REDIS_PORT", "6379")
         environment.update({
             "DATABASE_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORT}/meridian",
             "DATABASE_USER": "meridian",

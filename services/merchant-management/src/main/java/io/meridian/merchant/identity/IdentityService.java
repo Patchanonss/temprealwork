@@ -27,12 +27,13 @@ public class IdentityService {
     private final MerchantService merchants;
     private final OpaqueTokens tokens;
     private final OutboxStore outbox;
+    private final SharedAuthCache authCache;
     private final TransactionTemplate tx;
     private final int challengeTtl;
     private final int sessionTtl;
 
     public IdentityService(IdentityStore store, MerchantService merchants, OpaqueTokens tokens,
-                           OutboxStore outbox, TransactionTemplate tx,
+                           OutboxStore outbox, SharedAuthCache authCache, TransactionTemplate tx,
                            @Value("${meridian.challenge-ttl-seconds:600}") int challengeTtl,
                            @Value("${meridian.session-ttl-seconds:3600}") int sessionTtl) {
         if (challengeTtl <= 0 || sessionTtl <= 0) throw new IllegalArgumentException("Credential TTL must be positive");
@@ -40,6 +41,7 @@ public class IdentityService {
         this.merchants = merchants;
         this.tokens = tokens;
         this.outbox = outbox;
+        this.authCache = authCache;
         this.tx = tx;
         this.challengeTtl = challengeTtl;
         this.sessionTtl = sessionTtl;
@@ -103,7 +105,9 @@ public class IdentityService {
     }
 
     public void logout(String token) {
-        if (!tokens.valid("mds_", token) || !store.revokeSession(tokens.hash(token))) throw unauthorized();
+        if (!tokens.valid("mds_", token)) throw unauthorized();
+        String merchantId = store.revokeSession(tokens.hash(token)).orElseThrow(IdentityService::unauthorized);
+        authCache.bumpVersion(merchantId);
     }
 
     public List<IdentityStore.ActiveSessionView> activeSessions(String merchant) {
@@ -120,6 +124,7 @@ public class IdentityService {
             outbox.append(merchant, "merchant.session_revoked", "SESSION", sessionId.toString(),
                     actor.actorId(), actor.role().name(), Map.of("sessionId", sessionId.toString()));
         });
+        authCache.bumpVersion(merchant);
     }
 
     public List<Member> members(String merchant) {
@@ -129,7 +134,7 @@ public class IdentityService {
 
     public Member changeRole(String merchant, UUID id, Merchant.Role role, OperatorPrincipal actor) {
         if (role == null) throw new DomainException("invalid_role", "Role required", 400);
-        return tx.execute(t -> {
+        Member updated = tx.execute(t -> {
             Member current = required(merchant, id, true);
             if (current.status() == Member.Status.REVOKED) {
                 throw new DomainException("invalid_member_status", "Member is revoked", 409);
@@ -141,10 +146,12 @@ public class IdentityService {
                     actor.actorId(), actor.role().name(), Map.of("memberId", id.toString(), "role", role.name()));
             return required(merchant, id, false);
         });
+        authCache.bumpVersion(merchant);
+        return updated;
     }
 
     public void revoke(String merchant, UUID id, OperatorPrincipal actor) {
-        tx.executeWithoutResult(t -> {
+        boolean changed = Boolean.TRUE.equals(tx.execute(t -> {
             Member member = required(merchant, id, true);
             if (member.status() != Member.Status.REVOKED) {
                 store.status(id, Member.Status.REVOKED);
@@ -152,8 +159,11 @@ public class IdentityService {
                 store.audit(id, "REVOKED", member.role(), null, actor.actorId());
                 outbox.append(merchant, "merchant.member_revoked", "MEMBER", id.toString(),
                         actor.actorId(), actor.role().name(), Map.of("memberId", id.toString()));
+                return true;
             }
-        });
+            return false;
+        }));
+        if (changed) authCache.bumpVersion(merchant);
     }
 
     public List<IdentityStore.Audit> audit(String merchant, UUID id) {

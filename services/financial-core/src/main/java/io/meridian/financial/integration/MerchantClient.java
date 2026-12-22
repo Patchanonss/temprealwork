@@ -19,7 +19,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @DependsOn("schemaMigrator")
@@ -29,7 +28,6 @@ public class MerchantClient {
     public record IntrospectResult(boolean active, String merchantId, String legalName, String country,
                                    Merchant.Status merchantStatus, String riskTier, Merchant.Role role,
                                    List<String> scopes, String principalType, int cacheTtlSeconds) {}
-    private record CacheEntry(IntrospectResult result, Instant expiresAt) {}
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record RemoteMerchant(String merchantId, String legalName, String country, Merchant.Status status,
                                   Instant createdAt, Instant updatedAt) {}
@@ -40,14 +38,14 @@ public class MerchantClient {
     private final HttpClient http;
     private final ObjectMapper json;
     private final JdbcTemplate sql;
+    private final SharedAuthCache authCache;
     private final String baseUrl;
     private final String internalSecret;
     private final byte[] opsSecret;
     private final boolean allowLegacyOpsSecret;
     private final long authCacheMs;
-    private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
 
-    public MerchantClient(ObjectMapper json, JdbcTemplate sql,
+    public MerchantClient(ObjectMapper json, JdbcTemplate sql, SharedAuthCache authCache,
                           @Value("${meridian.merchant-management-url:http://127.0.0.1:8085}") String baseUrl,
                           @Value("${meridian.internal-secret:local-internal-secret}") String internalSecret,
                           @Value("${meridian.ops-secret:local-ops-secret}") String opsSecret,
@@ -56,6 +54,7 @@ public class MerchantClient {
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
         this.json = json;
         this.sql = sql;
+        this.authCache = authCache;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
         this.internalSecret = internalSecret;
         this.opsSecret = opsSecret.getBytes(StandardCharsets.UTF_8);
@@ -64,11 +63,17 @@ public class MerchantClient {
     }
 
     public IntrospectResult introspect(String merchantId, String token) {
-        String cacheKey = merchantId + ":" + sha256(token);
-        if (authCacheMs > 0) {
-            CacheEntry cached = cache.get(cacheKey);
-            if (cached != null && cached.expiresAt().isAfter(Instant.now())) {
-                return cached.result();
+        String tokenHash = sha256(token);
+        // Read auth_ver before calling merchant-management so a mid-flight INCR cannot serve a stale write.
+        Optional<String> version = authCacheMs > 0 ? authCache.currentVersion(merchantId) : Optional.empty();
+        if (version.isPresent()) {
+            Optional<String> hit = authCache.get(merchantId, version.get(), tokenHash);
+            if (hit.isPresent()) {
+                try {
+                    return json.readValue(hit.get(), IntrospectResult.class);
+                } catch (Exception ignored) {
+                    // Corrupt entry falls through to authoritative introspection.
+                }
             }
         }
         try {
@@ -81,15 +86,12 @@ public class MerchantClient {
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401) {
-                cache.remove(cacheKey);
                 throw new DomainException("unauthorized", "Valid merchant credential required", 401);
             }
             if (response.statusCode() == 403) {
-                cache.remove(cacheKey);
                 throw new DomainException("merchant_inactive", "Merchant is not active", 403);
             }
             if (response.statusCode() == 404) {
-                cache.remove(cacheKey);
                 throw new DomainException("merchant_not_found", "Merchant not found", 404);
             }
             if (response.statusCode() != 200) {
@@ -97,9 +99,9 @@ public class MerchantClient {
             }
             IntrospectResult result = json.readValue(response.body(), IntrospectResult.class);
             upsertProjection(result.merchantId(), result.legalName(), result.country(), result.merchantStatus());
-            if (authCacheMs > 0) {
+            if (version.isPresent()) {
                 long ttlMs = Math.min(authCacheMs, result.cacheTtlSeconds() * 1000L);
-                cache.put(cacheKey, new CacheEntry(result, Instant.now().plusMillis(ttlMs)));
+                authCache.put(merchantId, version.get(), tokenHash, response.body(), ttlMs);
             }
             return result;
         } catch (DomainException e) {
@@ -146,8 +148,7 @@ public class MerchantClient {
     }
 
     public void invalidateCache(String merchantId) {
-        String prefix = merchantId + ":";
-        cache.keySet().removeIf(k -> k.startsWith(prefix));
+        authCache.invalidate(merchantId);
     }
 
     public void requireOps(String authorization, String legacyOpsHeader) {

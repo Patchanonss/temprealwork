@@ -12,6 +12,12 @@ spring:
     url: ${MERCHANT_DATABASE_URL:jdbc:postgresql://localhost:5432/meridian_merchants}
     username: ${MERCHANT_DATABASE_USER:meridian}
     password: ${MERCHANT_DATABASE_PASSWORD:meridian}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: ${REDIS_TIMEOUT:500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
     producer:
@@ -30,6 +36,8 @@ meridian:
   api-key-default-grace-seconds: ${API_KEY_DEFAULT_GRACE_SECONDS:3600}
   bootstrap-admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
   bootstrap-admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  redis:
+    enabled: ${REDIS_ENABLED:false}
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topic: ${MERCHANT_EVENTS_TOPIC:meridian.merchant.events.v1}

@@ -2,6 +2,7 @@ package io.meridian.merchant.merchant;
 
 import io.meridian.merchant.domain.DomainException;
 import io.meridian.merchant.domain.OpaqueTokens;
+import io.meridian.merchant.identity.SharedAuthCache;
 import io.meridian.merchant.kyc.KycService;
 import io.meridian.merchant.operator.OperatorPrincipal;
 import io.meridian.merchant.outbox.OutboxStore;
@@ -22,16 +23,18 @@ public class MerchantService {
     private final MerchantStore store;
     private final KycService kyc;
     private final OutboxStore outbox;
+    private final SharedAuthCache authCache;
     private final TransactionTemplate tx;
     private final OpaqueTokens tokens;
     private final int defaultGraceSeconds;
 
-    public MerchantService(MerchantStore store, KycService kyc, OutboxStore outbox, TransactionTemplate tx,
-                           OpaqueTokens tokens,
+    public MerchantService(MerchantStore store, KycService kyc, OutboxStore outbox, SharedAuthCache authCache,
+                           TransactionTemplate tx, OpaqueTokens tokens,
                            @Value("${meridian.api-key-default-grace-seconds:3600}") int defaultGraceSeconds) {
         this.store = store;
         this.kyc = kyc;
         this.outbox = outbox;
+        this.authCache = authCache;
         this.tx = tx;
         this.tokens = tokens;
         this.defaultGraceSeconds = defaultGraceSeconds;
@@ -66,7 +69,7 @@ public class MerchantService {
 
     public Merchant transition(String id, Merchant.Action action, String reason, OperatorPrincipal actor) {
         if (reason != null && reason.length() > 500) throw new DomainException("invalid_reason", "Reason exceeds limit", 400);
-        return tx.execute(t -> {
+        Merchant updated = tx.execute(t -> {
             Merchant before = required(id, true);
             if (action == Merchant.Action.APPROVE) {
                 kyc.assertCanApprove(before);
@@ -74,7 +77,7 @@ public class MerchantService {
             Merchant.Status next = before.transition(action);
             store.status(id, next);
             store.audit(id, action.name(), before.status(), next, reason, actor.actorId(), actor.role().name());
-            Merchant updated = get(id);
+            Merchant current = get(id);
             String eventType = switch (action) {
                 case SUBMIT -> "merchant.submitted";
                 case APPROVE -> "merchant.approved";
@@ -82,9 +85,11 @@ public class MerchantService {
                 case SUSPEND -> "merchant.suspended";
                 case RESUME -> "merchant.resumed";
             };
-            emitMerchantEvent(updated, before.status().name(), eventType, reason, actor);
-            return updated;
+            emitMerchantEvent(current, before.status().name(), eventType, reason, actor);
+            return current;
         });
+        authCache.bumpVersion(id);
+        return updated;
     }
 
     public Merchant updateProfile(String id, Merchant.RiskTier riskTier, String taxId, Boolean kycOverride,
@@ -125,7 +130,7 @@ public class MerchantService {
         if (grace < 0 || grace > 604800) {
             throw new DomainException("invalid_grace_window", "Grace window must be 0 through 604800 seconds", 400);
         }
-        return tx.execute(t -> {
+        RotatedKey rotated = tx.execute(t -> {
             Merchant merchant = required(id, true);
             requireActive(merchant);
             MerchantStore.ApiKey previous = store.findKey(id, previousKeyId, true)
@@ -147,6 +152,8 @@ public class MerchantService {
                     new IssuedKey(replacement.id(), id, replacement.name(), replacement.role(), replacement.scopes(), token),
                     previous.id(), graceExpires);
         });
+        authCache.bumpVersion(id);
+        return rotated;
     }
 
     public MerchantStore.ApiKey authenticateKey(String merchantId, String token) {
@@ -169,6 +176,7 @@ public class MerchantService {
             outbox.append(id, "merchant.api_key_revoked", "API_KEY", keyId.toString(),
                     actor.actorId(), actor.role().name(), Map.of("keyId", keyId.toString()));
         });
+        authCache.bumpVersion(id);
     }
 
     public void requireActiveForUpdate(String merchantId) { requireActive(required(merchantId, true)); }

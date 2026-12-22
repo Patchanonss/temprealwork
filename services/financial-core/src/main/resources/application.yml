@@ -12,6 +12,12 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/meridian}
     username: ${DATABASE_USER:meridian}
     password: ${DATABASE_PASSWORD:meridian}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: ${REDIS_TIMEOUT:500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
     producer:
@@ -35,6 +41,8 @@ meridian:
   legacy-merchant-access: ${LEGACY_MERCHANT_ACCESS:false}
   merchant-management-url: ${MERCHANT_MANAGEMENT_URL:http://127.0.0.1:8085}
   merchant-auth-cache-ms: ${MERCHANT_AUTH_CACHE_MS:5000}
+  redis:
+    enabled: ${REDIS_ENABLED:false}
   risk-engine-url: ${RISK_ENGINE_URL:http://127.0.0.1:8086}
   risk-timeout-ms: ${RISK_TIMEOUT_MS:1500}
   settlement-delay-seconds: ${SETTLEMENT_DELAY_SECONDS:0}
