@@ -7,7 +7,8 @@ RUN npm run build
 
 FROM golang:1.25-alpine AS gateway
 WORKDIR /src
-COPY services/merchant-gateway/go.mod .
+COPY services/merchant-gateway/go.mod services/merchant-gateway/go.sum ./
+RUN go mod download
 COPY services/merchant-gateway/cmd cmd
 COPY services/merchant-gateway/internal internal
 RUN CGO_ENABLED=0 go build -trimpath -o /merchant-gateway ./cmd/gateway

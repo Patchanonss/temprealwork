@@ -1,3 +1,30 @@
 # The repository is maintained by its individual GitHub owner.
-# Simulated domain review responsibilities are mapped in docs/engineering/ownership.md.
+# Simulated domain team boundaries are documented in docs/engineering/ownership.md.
+
+# Default owner
 * @Patchanonss
+
+# Core domain services (Java)
+/services/financial-core/ @Patchanonss
+/services/merchant-management/ @Patchanonss
+/services/risk-engine/ @Patchanonss
+/services/settlement-operations/ @Patchanonss
+
+# Edge, integration, and async workers (Go)
+/services/merchant-gateway/ @Patchanonss
+/services/provider-gateway/ @Patchanonss
+/services/reporting-worker/ @Patchanonss
+/services/notification-service/ @Patchanonss
+
+# Modular portals (TypeScript / React)
+/apps/merchant-portal/ @Patchanonss
+/apps/operations-portal/ @Patchanonss
+/apps/shared/ @Patchanonss
+
+# Contracts, tests, CI, and operational tooling
+/contracts/ @Patchanonss
+/infrastructure/ @Patchanonss
+/scripts/ @Patchanonss
+/tests/ @Patchanonss
+/.github/workflows/ @Patchanonss
+/docs/ @Patchanonss

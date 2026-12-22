@@ -5,6 +5,17 @@ export interface Merchant {
   status: string;
   createdAt: string;
 }
+
+export interface MerchantReview {
+  id: string;
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  actor: string;
+  reason: string | null;
+  createdAt: string;
+}
+
 export interface Payment {
   id: string;
   merchantId: string;
@@ -12,9 +23,43 @@ export interface Payment {
   amountMinor: number;
   authorizedMinor: number;
   capturedMinor: number;
+  reversedMinor?: number;
   status: string;
   scenario: string;
+  expiresAt?: string | null;
+  scaChallengeId?: string | null;
+  scaStatus?: string | null;
+  createdAt?: string;
 }
+
+export interface PaymentPage {
+  items: Payment[];
+  nextCursor: string | null;
+}
+
+export interface ProviderAssignment {
+  provider: string;
+  routeRevision: number | null;
+  failoverFrom?: string | null;
+}
+
+export interface JournalPosting {
+  account: string;
+  side: string;
+  amountMinor: number;
+}
+
+export interface JournalEntry {
+  id: string;
+  paymentId?: string;
+  movementId?: string;
+  entryType?: string;
+  currency: string;
+  occurredAt?: string;
+  createdAt?: string;
+  postings: JournalPosting[];
+}
+
 export interface Balance {
   currency: string;
   pendingMinor: number;
@@ -22,6 +67,17 @@ export interface Balance {
   reservedMinor: number;
   outstandingDisputeDebtMinor: number;
 }
+
+export interface ExtendedBalance {
+  currency: string;
+  pendingMinor: number;
+  availableMinor: number;
+  reservedMinor: number;
+  rollingReserveMinor: number;
+  manualHoldMinor: number;
+  netAvailableMinor: number;
+}
+
 export interface Movement {
   id: string;
   type: string;
@@ -33,12 +89,100 @@ export interface Movement {
   beneficiaryId: string | null;
   createdAt: string;
 }
+
+export interface SettlementItem {
+  id: string;
+  paymentId: string;
+  amountMinor: number;
+  feeMinor: number;
+  currency: string;
+}
+
+export interface ReserveEntry {
+  id: string;
+  currency: string;
+  amountMinor: number;
+  status: string;
+  releaseAt: string;
+  createdAt: string;
+}
+
+export interface ManualHold {
+  id: string;
+  currency: string;
+  amountMinor: number;
+  reason: string;
+  status: string;
+  createdAt: string;
+  releasedAt: string | null;
+}
+
+export interface FeeSchedule {
+  merchantId: string;
+  currency: string;
+  percentageBps: number;
+  fixedMinor: number;
+  updatedAt?: string;
+}
+
+export interface ReservePolicy {
+  merchantId: string;
+  currency: string;
+  percentageBps: number;
+  holdDays: number;
+}
+
+export interface SettlementSchedule {
+  merchantId: string;
+  currency: string;
+  cadence: string;
+  delayDays: number;
+  active: boolean;
+}
+
+export interface SettlementBatch {
+  id: string;
+  currency: string;
+  totalMinor: number;
+  feeMinor: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface PayoutPolicy {
+  merchantId: string;
+  currency: string;
+  autoApproveMaxMinor: number;
+  fourEyesThresholdMinor: number;
+}
+
+export interface PayoutGovernanceItem {
+  id: string;
+  beneficiaryId: string;
+  currency: string;
+  amountMinor: number;
+  status: string;
+  approvalsRequired: number;
+  approvalsReceived: number;
+  createdAt: string;
+}
+
+export interface RefundAllocation {
+  paymentId: string;
+  capturedMinor: number;
+  refundedMinor: number;
+  remainingRefundableMinor: number;
+  fromPendingMinor: number;
+  fromAvailableMinor: number;
+}
+
 export interface Beneficiary {
   id: string;
   name: string;
   currency: string;
   bankReference: string;
 }
+
 export interface Activity {
   journalId: string;
   reference: string;
@@ -48,6 +192,7 @@ export interface Activity {
   occurredAt: string;
   paymentId: string | null;
 }
+
 export interface Statement {
   merchantId: string;
   currency: string;
@@ -70,6 +215,26 @@ export interface Statement {
   };
   nextCursor: string | null;
 }
+
+export interface ExportJob {
+  jobId: string;
+  merchantId: string;
+  currency: string;
+  status: string;
+  rowCount?: number;
+  createdAt?: string;
+  completedAt?: string | null;
+  error?: string | null;
+}
+
+export interface ActivitySummary {
+  merchantId: string;
+  currency: string;
+  totalEvents?: number;
+  byType?: Record<string, { count: number; amountMinor: number }>;
+  [key: string]: unknown;
+}
+
 export interface Dispute {
   id: string;
   paymentId: string;
@@ -81,6 +246,54 @@ export interface Dispute {
   deadline: string;
   chargedDebtMinor: number;
 }
+
+export interface DisputeEvidence {
+  id: string;
+  reference: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface DisputeHistoryItem {
+  id: string;
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface DisputeDeadlineItem {
+  id: string;
+  merchantId: string;
+  paymentId: string;
+  currency: string;
+  amountMinor: number;
+  status: string;
+  deadline: string;
+  overdue?: boolean;
+}
+
+export interface RiskPolicy {
+  merchantId: string;
+  currency: string;
+  maxAmountMinor: number;
+  reviewAmountMinor: number;
+  velocityLimit: number;
+  windowSeconds: number;
+}
+
+export interface RiskRule {
+  id: string;
+  name: string;
+  dimension: string;
+  operator: string;
+  threshold: string;
+  action: string;
+  priority: number;
+  active: boolean;
+}
+
 export interface RiskAssessment {
   id: string;
   paymentId: string;
@@ -90,7 +303,18 @@ export interface RiskAssessment {
   reason: string;
   observedVelocity: number;
   assessedAt: string;
+  assignee?: string | null;
+  escalated?: boolean;
 }
+
+export interface RiskExplanation {
+  assessmentId: string;
+  decision: string;
+  reason: string;
+  rulesEvaluated?: { ruleName: string; matched: boolean; action: string }[];
+  [key: string]: unknown;
+}
+
 export interface Dashboard {
   merchantId: string;
   currency: string;
@@ -103,6 +327,7 @@ export interface Dashboard {
     pendingMovements: number;
   };
 }
+
 export interface Subscription {
   id: string;
   name: string;
@@ -111,6 +336,7 @@ export interface Subscription {
   active: boolean;
   signingSecret?: string;
 }
+
 export interface Delivery {
   id: string;
   eventId: string;
@@ -121,6 +347,16 @@ export interface Delivery {
   lastError: string | null;
   createdAt: string;
 }
+
+export interface DeliveryAttempt {
+  attemptNumber: number;
+  startedAt: string;
+  finishedAt: string | null;
+  outcome: string;
+  statusCode: number | null;
+  error: string | null;
+}
+
 export interface ReconciliationRun {
   id: string;
   providerReference: string;
@@ -131,6 +367,16 @@ export interface ReconciliationRun {
   exceptionCount: number;
   unresolvedCount: number;
 }
+
+export interface ReconciliationLine {
+  id: string;
+  activityType: string;
+  reference: string;
+  amountMinor: number;
+  feeMinor: number;
+  matched: boolean;
+}
+
 export interface ReconciliationException {
   id: string;
   type: string;
@@ -140,4 +386,114 @@ export interface ReconciliationException {
   expectedMinor: number | null;
   actualMinor: number | null;
   reason: string | null;
+}
+
+export interface ReconciliationAdjustment {
+  id: string;
+  currency: string;
+  amountMinor: number;
+  direction: string;
+  reason: string;
+  status: string;
+  requestedBy: string;
+  approvedBy: string | null;
+  createdAt: string;
+}
+
+export interface ProviderRoute {
+  merchantId: string;
+  currency: string;
+  provider: string;
+  revision: number;
+  updatedAt: string;
+}
+
+export interface ProviderRoutingRule {
+  id: string;
+  currency: string;
+  minAmountMinor: number;
+  maxAmountMinor: number;
+  primaryProvider: string;
+  failoverProvider: string | null;
+  priority: number;
+}
+
+export interface KycRule {
+  country: string;
+  requiredDocuments: string[];
+  updatedAt?: string;
+}
+
+export interface KycStatus {
+  merchantId: string;
+  country: string;
+  status: string;
+  requiredDocuments: string[];
+  missingDocuments: string[];
+  verifiedDocuments: string[];
+}
+
+export interface KycDocument {
+  id: string;
+  documentType: string;
+  reference: string;
+  status: string;
+  reason?: string | null;
+  submittedAt?: string;
+  reviewedAt?: string | null;
+}
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  role: string;
+  createdAt: string;
+  revokedAt: string | null;
+  token?: string;
+}
+
+export interface Member {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  status: string;
+}
+
+export interface ActiveSession {
+  id: string;
+  memberId: string;
+  email?: string;
+  role?: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface Operator {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  active: boolean;
+  createdAt?: string;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  status: string;
+  requestedBy: string;
+  decidedBy?: string | null;
+  reason?: string | null;
+  createdAt: string;
+}
+
+export interface OperationalHealth {
+  status: string;
+  database?: string;
+  migrations?: { applied: number; latest?: string };
+  queues?: Record<string, number>;
+  [key: string]: unknown;
 }

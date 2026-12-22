@@ -32,8 +32,12 @@ public class WebhookController {
     @MerchantAccess(admin=true)
     @GetMapping("/{id}/deliveries")
     public List<Delivery> deliveries(@PathVariable String merchantId,@PathVariable UUID id,
+                                     @RequestParam(required=false) Status status,
+                                     @RequestParam(required=false) java.time.Instant from,
+                                     @RequestParam(required=false) java.time.Instant to,
+                                     @RequestParam(required=false) String cursor,
                                      @RequestParam(defaultValue="100") int limit) {
-        return webhooks.deliveries(merchantId,id,limit);
+        return webhooks.deliveries(merchantId,id,status,from,to,cursor,limit);
     }
     @MerchantAccess(admin=true)
     @GetMapping("/{id}/deliveries/{deliveryId}/attempts")

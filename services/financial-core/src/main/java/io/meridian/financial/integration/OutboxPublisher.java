@@ -2,6 +2,7 @@ package io.meridian.financial.integration;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.meridian.financial.operations.TraceContext;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.Logger;
@@ -212,6 +213,7 @@ public class OutboxPublisher {
         record.headers().add(new RecordHeader("x-event-type", row.eventType().getBytes(StandardCharsets.UTF_8)));
         record.headers().add(new RecordHeader("x-source-service", "financial-core".getBytes(StandardCharsets.UTF_8)));
         record.headers().add(new RecordHeader("x-attempt", String.valueOf(row.attemptCount()).getBytes(StandardCharsets.UTF_8)));
+        record.headers().add(new RecordHeader("traceparent", TraceContext.currentTraceparent().getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String truncate(String value) {

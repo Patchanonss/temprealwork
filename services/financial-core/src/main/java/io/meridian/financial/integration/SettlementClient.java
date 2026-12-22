@@ -2,6 +2,7 @@ package io.meridian.financial.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.meridian.financial.domain.Payment;
+import io.meridian.financial.operations.TraceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,6 +48,7 @@ public class SettlementClient {
                     .timeout(Duration.ofMillis(1500))
                     .header("Content-Type", "application/json")
                     .header("X-Internal-Secret", internalSecret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());

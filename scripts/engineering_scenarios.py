@@ -40,8 +40,11 @@ class Incident:
 
     def request(self, method, path, expected, body=None, *, ops=False, command=None):
         request_id = identifier()
+        trace_id = identifier()
+        span_id = identifier()[:16]
+        traceparent = f'00-{trace_id}-{span_id}-01'
         headers = {**(self.ops_headers if ops else self.auth), 'X-Request-Id': request_id,
-                   'Accept': 'application/json'}
+                   'traceparent': traceparent, 'Accept': 'application/json'}
         if command:
             headers['Idempotency-Key'] = command
         data = None
@@ -58,9 +61,13 @@ class Incident:
         with response:
             status = response.status
             received_id = response.headers.get('X-Request-Id')
+            received_tp = response.headers.get('traceparent')
             self.requests.append({'startedAt': started_at, 'method': method, 'path': path, 'status': status,
-                                  'requestId': received_id, 'elapsedMs': round((time.monotonic() - started) * 1000, 2)})
+                                  'requestId': received_id, 'traceparent': received_tp,
+                                  'elapsedMs': round((time.monotonic() - started) * 1000, 2)})
             require(received_id == request_id, f'Request correlation failed: {request_id}')
+            require(received_tp is not None and received_tp.startswith(f'00-{trace_id}-'),
+                    f'W3C traceparent correlation failed: sent {traceparent}, got {received_tp}')
             allowed = (expected,) if isinstance(expected, int) else expected
             require(status in allowed, f'{method} {path}: HTTP {status}, expected {allowed}; request {request_id}')
             raw = response.read()
@@ -201,6 +208,35 @@ def dead_webhook(incident):
     raise ScenarioError('Webhook delivery did not reach DEAD within the observation window')
 
 
+def multi_capture_trace(incident):
+    v2_base = '/v2/merchants/' + incident.merchant + '/payments'
+    payment = incident.merchant_request('POST', v2_base, 201,
+                                        {'amountMinor': 1500, 'currency': 'USD', 'scenario': 'APPROVE', 'captureMode': 'MULTIPLE'},
+                                        identifier())
+    v2_path = v2_base + '/' + payment['id']
+    incident.merchant_request('POST', v2_path + '/authorize', 200, {}, identifier())
+    first = incident.merchant_request('POST', v2_path + '/capture', 200,
+                                      {'amountMinor': 600, 'finalCapture': False}, identifier())
+    second = incident.merchant_request('POST', v2_path + '/capture', 200,
+                                       {'amountMinor': 400, 'finalCapture': True}, identifier())
+    require(second['capturedMinor'] == 1000, 'Expected cumulative multi-capture total of 1000')
+    v2_payment = incident.merchant_request('GET', v2_path, 200)
+    return {'paymentId': payment['id'], 'firstCapturedMinor': first['capturedMinor'],
+            'finalCapturedMinor': v2_payment['capturedMinor'], 'status': v2_payment['status']}
+
+
+def operational_health_snapshot(incident):
+    health = incident.ops('GET', '/ops/v1/operational-health', 200)
+    require('oldestPendingAgeSeconds' in health, 'Missing oldestPendingAgeSeconds in operational health (OPS-701)')
+    metrics_req = urllib.request.Request(incident.gateway + '/metrics', headers={'Accept': 'text/plain'})
+    with urllib.request.urlopen(metrics_req, timeout=10) as resp:
+        metrics_body = resp.read().decode('utf-8')
+        require(resp.status == 200 and 'meridian_service_info{service="merchant-gateway"} 1' in metrics_body,
+                'Gateway /metrics endpoint missing meridian_service_info')
+    return {'status': health['status'], 'migrationCount': len(health.get('migrations', [])),
+            'queues': health.get('queues', {}), 'oldestPendingAgeSeconds': health.get('oldestPendingAgeSeconds', {})}
+
+
 CASES = {
     'INC-001': ('Unknown provider authorization outcome', unknown_authorization),
     'INC-002': ('Concurrent partial refunds', concurrent_refunds),
@@ -208,6 +244,8 @@ CASES = {
     'INC-004': ('Manual risk review', risk_review),
     'INC-005': ('Chargeback after payout', dispute_debt),
     'INC-006': ('Webhook retry exhaustion', dead_webhook),
+    'INC-007': ('Cross-service multi-capture and W3C traceparent correlation', multi_capture_trace),
+    'INC-008': ('Operational health queue-age and Prometheus metrics snapshot', operational_health_snapshot),
 }
 
 

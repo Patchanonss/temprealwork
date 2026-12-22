@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"meridian.local/notification-service/internal/delivery"
+	"meridian.local/notification-service/internal/email"
+	"meridian.local/notification-service/internal/kafka"
+	"meridian.local/notification-service/internal/observability"
 	"meridian.local/notification-service/internal/simulator"
 )
 
@@ -32,23 +35,48 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	emails := email.NewSimulator(secret)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	worker := delivery.Worker{Queue: queue, Sender: sender, Batch: 10, Interval: time.Second}
 	go worker.Run(ctx)
+
+	if env("KAFKA_ENABLED", "false") == "true" {
+		kafka.StartConsumer(
+			ctx,
+			env("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
+			env("KAFKA_GROUP_ID", "notification-service-events"),
+			[]string{"meridian.payment.events.v1", "meridian.risk.events.v1", "meridian.settlement.events.v1"},
+			emails,
+		)
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "UP"})
 	})
+	mux.HandleFunc("GET /internal/v1/circuit-breakers", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(sender.Breaker().Snapshot())
+	})
 	simulator.New(secret).Register(mux)
-	server := &http.Server{Addr: env("NOTIFICATION_BIND", "127.0.0.1:8084"), Handler: mux,
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+	emails.Register(mux)
+	server := &http.Server{
+		Addr:              env("NOTIFICATION_BIND", "127.0.0.1:8084"),
+		Handler:           observability.NewRegistry("notification-service").Wrap(mux),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = server.Shutdown(shutdown)
+		if err := server.Shutdown(shutdown); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
 	}()
 	log.Printf("notification service listening on %s", server.Addr)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

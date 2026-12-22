@@ -11,9 +11,19 @@ paths:
           description: Service ready
         '503':
           description: A required dependency is unavailable
+  /metrics:
+    get:
+      summary: Scrape Prometheus metrics in text exposition format
+      responses:
+        '200':
+          description: Prometheus text exposition payload
+          content:
+            text/plain:
+              schema:
+                type: string
   /ops/v1/operational-health:
     get:
-      summary: Inspect applied migrations and outstanding financial work
+      summary: Inspect applied migrations, queue counts, and oldest pending queue ages
       security:
         - operationsSecret: []
       responses:
@@ -34,7 +44,7 @@ components:
   schemas:
     OperationalHealth:
       type: object
-      required: [status, migrations, queues]
+      required: [status, migrations, queues, oldestPendingAgeSeconds]
       properties:
         status:
           type: string
@@ -57,3 +67,12 @@ components:
             type: integer
             format: int64
             minimum: 0
+        oldestPendingAgeSeconds:
+          type: object
+          description: Aggregate age in seconds of the oldest pending item per durable queue; null when empty. Contains no merchant data.
+          required: [paymentCommands, movements, webhookDeliveries, paymentOutboxPending, settlementOutboxPending]
+          additionalProperties:
+            type: number
+            format: double
+            minimum: 0
+            nullable: true

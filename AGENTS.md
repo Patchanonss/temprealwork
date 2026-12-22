@@ -1,11 +1,12 @@
 # Meridian Pay engineering guidance
 
-- [Architecture](docs/architecture.md) and [glossary](GLOSSARY.md) describe domain boundaries and financial terminology. Consult them when a task changes financial state, ownership, or a cross-service interface.
-- [Engineering simulation](docs/engineering/README.md) indexes feature tickets, incident reproduction and proposed code reviews. Open it when working on a Phase 6 exercise.
-- [Domain ownership](docs/engineering/ownership.md) maps affected modules to review teams. Use it for cross-domain changes and reviews.
-- Preserve exact minor-unit arithmetic, balanced immutable journals, merchant-scoped authorization and idempotency, and durable retry identities. Consult the relevant [ADRs](docs/adr/) before changing these invariants.
-- Extend PostgreSQL schemas using a newly numbered, registered migration. Applied migration files are immutable. Update the maintained contract when changing HTTP or event behavior.
-- Use `make test`, `make integration`, and `make database-test` for affected workflows. The [runbooks](docs/runbooks/) describe native and Compose setup. Use a disposable `MERIDIAN_LOCAL_STATE` for synthetic workloads.
+- [Architecture](docs/architecture.md) and [glossary](GLOSSARY.md): consult when changing service boundaries, financial state, or cross-service HTTP/Kafka interfaces across the 8 services (`financial-core`, `merchant-management`, `risk-engine`, `settlement-operations`, `merchant-gateway`, `provider-gateway`, `reporting-worker`, `notification-service`) or the 2 modular portals (`apps/merchant-portal`, `apps/operations-portal`).
+- [Domain ownership](docs/engineering/ownership.md) and [.github/CODEOWNERS](.github/CODEOWNERS): consult for cross-domain changes, PR review routing, and shared schema/contract impacts.
+- [Engineering simulation](docs/engineering/README.md) and [backlog](docs/engineering/backlog.md): consult when working on tickets, incident reproductions (`scripts/engineering_scenarios.py`), or review exercises.
+- [ADRs](docs/adr/): consult before changing exact minor-unit arithmetic, balanced immutable journals, merchant-scoped authorization/idempotency, durable retry identities, or Kafka outbox semantics.
+- Schema and contracts: add a newly numbered, registered migration per service (applied migration files are immutable); update `contracts/openapi/` or `contracts/events/` whenever HTTP or Kafka behavior changes.
+- Observability: preserve `/metrics` (Prometheus text format), `/ready`, W3C `traceparent` propagation across HTTP and Kafka headers, and secret-free request logs.
+- Verification: run targeted targets (`make java-test`, `make go-test`, `make portal-test`, `make contract-test`, `make simulation-test`) and full-stack checks (`make integration`, `make live-contract-test`, `make performance-test`, `make compose-database-test`, `make restore-rehearsal`). Use a disposable `MERIDIAN_LOCAL_STATE` for synthetic workloads and restore rehearsals ([runbooks](docs/runbooks/)).
 
 ## Sub-agent delegation
 

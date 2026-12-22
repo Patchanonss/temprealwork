@@ -107,7 +107,7 @@ func validate(req Request) error {
 		return ErrInvalid
 	}
 	switch req.Scenario {
-	case "APPROVE", "DECLINE", "TIMEOUT_ONCE", "DUPLICATE_CALLBACK":
+	case "APPROVE", "DECLINE", "TIMEOUT_ONCE", "DUPLICATE_CALLBACK", "SCA_CHALLENGE":
 	default:
 		return ErrInvalid
 	}
@@ -116,8 +116,12 @@ func validate(req Request) error {
 		if req.AmountMinor <= 0 {
 			return ErrInvalid
 		}
-	case "CANCEL":
+	case "CANCEL", "EXPIRE":
 		if req.AmountMinor != 0 {
+			return ErrInvalid
+		}
+	case "REVERSE":
+		if req.AmountMinor < 0 {
 			return ErrInvalid
 		}
 	default:
@@ -172,16 +176,30 @@ func (p *Processor) Execute(req Request) (Result, error) {
 			next.Status = "DECLINED"
 		}
 	case "CAPTURE":
-		if !exists || current.Status != "AUTHORIZED" || current.Currency != req.Currency || req.AmountMinor > current.AuthorizedMinor {
+		if !exists || (current.Status != "AUTHORIZED" && current.Status != "PARTIALLY_CAPTURED") || current.Currency != req.Currency || current.CapturedMinor+req.AmountMinor > current.AuthorizedMinor {
 			return Result{}, ErrConflict
 		}
-		next.Status = "CAPTURED"
-		next.CapturedMinor = req.AmountMinor
+		next.CapturedMinor = current.CapturedMinor + req.AmountMinor
+		if next.CapturedMinor < current.AuthorizedMinor {
+			next.Status = "PARTIALLY_CAPTURED"
+		} else {
+			next.Status = "CAPTURED"
+		}
 	case "CANCEL":
 		if !exists || current.Status != "AUTHORIZED" || current.Currency != req.Currency {
 			return Result{}, ErrConflict
 		}
 		next.Status = "CANCELED"
+	case "EXPIRE":
+		if !exists || current.Status != "AUTHORIZED" || current.Currency != req.Currency {
+			return Result{}, ErrConflict
+		}
+		next.Status = "EXPIRED"
+	case "REVERSE":
+		if !exists || (current.Status != "AUTHORIZED" && current.Status != "PARTIALLY_CAPTURED" && current.Status != "CAPTURED") || current.Currency != req.Currency || req.AmountMinor > current.CapturedMinor {
+			return Result{}, ErrConflict
+		}
+		next.Status = "REVERSED"
 	}
 
 	result := Result{CommandID: req.CommandID, PaymentID: req.PaymentID, Operation: req.Operation,
@@ -229,4 +247,21 @@ func (p *Processor) save() error {
 		return err
 	}
 	return os.Rename(file.Name(), p.path)
+}
+
+// Ready verifies that the processor state directory is accessible and writable.
+func (p *Processor) Ready() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	dir := filepath.Dir(p.path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	probe, err := os.CreateTemp(dir, ".ready-*")
+	if err != nil {
+		return err
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	return os.Remove(name)
 }

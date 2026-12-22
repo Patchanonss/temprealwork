@@ -109,7 +109,7 @@ func (p *Processor) Transfer(req TransferRequest) (TransferResult, error) {
 	}
 	if req.Type == "REFUND" {
 		current, ok := p.state.Payments[*req.PaymentID]
-		if !ok || current.Status != "CAPTURED" || current.Currency != req.Currency || paymentProvider(current.Provider) != req.Provider ||
+		if !ok || (current.Status != "CAPTURED" && current.Status != "PARTIALLY_CAPTURED") || current.Currency != req.Currency || paymentProvider(current.Provider) != req.Provider ||
 			(current.MerchantID != "" && current.MerchantID != req.MerchantID) ||
 			req.AmountMinor > current.CapturedMinor-current.RefundedMinor {
 			return TransferResult{}, ErrConflict

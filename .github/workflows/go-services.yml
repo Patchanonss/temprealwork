@@ -1,0 +1,46 @@
+name: Go services
+on:
+  push:
+    paths:
+      - 'services/merchant-gateway/**'
+      - 'services/provider-gateway/**'
+      - 'services/reporting-worker/**'
+      - 'services/notification-service/**'
+      - 'Makefile'
+      - '.github/workflows/go-services.yml'
+  pull_request:
+    paths:
+      - 'services/merchant-gateway/**'
+      - 'services/provider-gateway/**'
+      - 'services/reporting-worker/**'
+      - 'services/notification-service/**'
+      - 'Makefile'
+      - '.github/workflows/go-services.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - merchant-gateway
+          - provider-gateway
+          - reporting-worker
+          - notification-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: false
+      - name: Vet and test with race detector
+        working-directory: services/${{ matrix.service }}
+        run: |
+          go vet ./...
+          go test -race ./...

@@ -34,8 +34,8 @@ paths:
       - url: http://127.0.0.1:8082
     parameters: *periodParameters
     get:
-      summary: Download a bounded statement export
-      description: The export contains up to 10000 rows. A larger report returns 422 and requires a shorter period.
+      summary: Download a paginated statement export (REP-405)
+      description: Walks all statement pages up to 50 pages / 50,000 rows. Larger periods return 422.
       security: [{MerchantBearer: []}]
       responses:
         '200':
@@ -43,6 +43,55 @@ paths:
           content:
             text/csv:
               schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/reports/exports:
+    servers:
+      - url: http://127.0.0.1:8082
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    post:
+      summary: Submit an asynchronous statement export job
+      security: [{MerchantBearer: []}]
+      responses:
+        '202': {description: Async export job accepted}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/reports/exports/{jobId}:
+    servers:
+      - url: http://127.0.0.1:8082
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - {name: jobId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Check async export job status
+      security: [{MerchantBearer: []}]
+      responses:
+        '200': {description: Job status}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/reports/exports/{jobId}/download:
+    servers:
+      - url: http://127.0.0.1:8082
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - {name: jobId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Download completed async CSV export
+      security: [{MerchantBearer: []}]
+      responses:
+        '200':
+          description: CSV export
+          content:
+            text/csv: {schema: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/merchants/{merchantId}/reports/activity-summary:
+    servers:
+      - url: http://127.0.0.1:8082
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    get:
+      summary: Read Kafka-projected merchant activity summary
+      security: [{MerchantBearer: []}]
+      responses:
+        '200': {description: Aggregated activity summary}
         default: {$ref: '#/components/responses/Error'}
   /ops/v1/merchants/{merchantId}/reports/dashboard:
     parameters:

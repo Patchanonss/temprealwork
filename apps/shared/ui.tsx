@@ -1,4 +1,13 @@
-import { useState, type ReactNode, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { Link } from "./router";
 
 export function Brand() {
   return (
@@ -12,11 +21,14 @@ export function Brand() {
     </div>
   );
 }
+
 export interface NavItem {
   id: string;
   label: string;
   icon: string;
+  to?: string;
 }
+
 export function Shell({
   kind,
   nav,
@@ -26,40 +38,63 @@ export function Shell({
   onLogout,
   children,
   tools,
+  sidebarFooter,
 }: {
   kind: string;
   nav: NavItem[];
   active: string;
-  onNavigate: (id: string) => void;
+  onNavigate?: (id: string) => void;
   identity: string;
   onLogout: () => void;
   children: ReactNode;
   tools?: ReactNode;
+  sidebarFooter?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="shell">
+      <a href="#main-content" className="skip-link visually-hidden">
+        Skip to main content
+      </a>
       <aside className={expanded ? "sidebar expanded" : "sidebar"}>
         <Brand />
         <div className="workspace-label">{kind} workspace</div>
-        <nav aria-label="Main navigation">
-          {nav.map((item) => (
-            <button
-              className={active === item.id ? "nav-item active" : "nav-item"}
-              key={item.id}
-              onClick={() => {
-                onNavigate(item.id);
-                setExpanded(false);
-              }}
-            >
-              <span className="nav-icon" aria-hidden="true">
-                {item.icon}
-              </span>
-              {item.label}
-            </button>
-          ))}
+        <nav aria-label="Primary">
+          {nav.map((item) =>
+            item.to ? (
+              <Link
+                key={item.id}
+                to={item.to}
+                active={active === item.id}
+                className={active === item.id ? "nav-item active" : "nav-item"}
+                onClick={() => setExpanded(false)}
+              >
+                <span className="nav-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+                {item.label}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={active === item.id ? "nav-item active" : "nav-item"}
+                aria-current={active === item.id ? "page" : undefined}
+                key={item.id}
+                onClick={() => {
+                  onNavigate?.(item.id);
+                  setExpanded(false);
+                }}
+              >
+                <span className="nav-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+                {item.label}
+              </button>
+            ),
+          )}
         </nav>
         <div className="sidebar-bottom">
+          {sidebarFooter}
           <a href={kind === "Merchant" ? "/operations/" : "/merchant/"}>
             {kind === "Merchant" ? "Operations portal" : "Merchant portal"}{" "}
             <span aria-hidden="true">↗</span>
@@ -67,24 +102,30 @@ export function Shell({
           <span>Local development</span>
         </div>
       </aside>
-      <main className="workspace">
+      <main id="main-content" className="workspace" tabIndex={-1}>
         <header className="topbar">
           <button
+            type="button"
             className="mobile-menu"
             aria-label="Toggle navigation"
+            aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
             ☰
           </button>
           <span className="top-label">
-            {kind} / {nav.find((n) => n.id === active)?.label}
+            {kind} / {nav.find((n) => n.id === active)?.label ?? active}
           </span>
           <div className="top-tools">
             {tools}
             <span className="identity" title={identity}>
               {identity}
             </span>
-            <button className="secondary compact" onClick={onLogout}>
+            <button
+              type="button"
+              className="secondary compact"
+              onClick={onLogout}
+            >
               Sign out
             </button>
           </div>
@@ -94,18 +135,41 @@ export function Shell({
     </div>
   );
 }
+
+export interface BreadcrumbItem {
+  label: string;
+  to?: string;
+}
+
 export function PageHeading({
   title,
   description,
   action,
+  breadcrumbs,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  breadcrumbs?: BreadcrumbItem[];
 }) {
   return (
     <div className="page-heading">
       <div>
+        {breadcrumbs && breadcrumbs.length > 0 && (
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            <ol>
+              {breadcrumbs.map((crumb, idx) => (
+                <li key={crumb.label + idx}>
+                  {crumb.to ? (
+                    <Link to={crumb.to}>{crumb.label}</Link>
+                  ) : (
+                    <span aria-current="page">{crumb.label}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
@@ -113,6 +177,7 @@ export function PageHeading({
     </div>
   );
 }
+
 export function Panel({
   title,
   children,
@@ -139,6 +204,7 @@ export function Panel({
     </section>
   );
 }
+
 export function Metric({
   label,
   value,
@@ -156,7 +222,9 @@ export function Metric({
     </div>
   );
 }
+
 export function Status({ value }: { value: string }) {
+  const normalized = (value || "UNKNOWN").toUpperCase();
   const tone = [
     "ACTIVE",
     "COMPLETED",
@@ -168,7 +236,12 @@ export function Status({ value }: { value: string }) {
     "RESOLVED",
     "WON",
     "ALLOW",
-  ].includes(value)
+    "UP",
+    "READY",
+    "VERIFIED",
+    "RELEASED",
+    "PAID",
+  ].includes(normalized)
     ? "good"
     : [
           "DECLINED",
@@ -178,7 +251,11 @@ export function Status({ value }: { value: string }) {
           "LOST",
           "SUSPENDED",
           "EXCEPTIONS",
-        ].includes(value)
+          "EXPIRED",
+          "FAILED",
+          "REVOKED",
+          "DOWN",
+        ].includes(normalized)
       ? "bad"
       : [
             "CREATED",
@@ -191,16 +268,23 @@ export function Status({ value }: { value: string }) {
             "SUBMITTED",
             "EVIDENCE_SUBMITTED",
             "INVESTIGATING",
-          ].includes(value)
+            "SCA_REQUIRED",
+            "PARTIALLY_CAPTURED",
+            "PROCESSING",
+            "ESCALATED",
+            "HELD",
+            "QUEUED",
+          ].includes(normalized)
         ? "warn"
         : "neutral";
   return (
     <span className={"status " + tone}>
-      <span className="status-dot" />
-      {value.replaceAll("_", " ").toLowerCase()}
+      <span className="status-dot" aria-hidden="true" />
+      {normalized.replaceAll("_", " ").toLowerCase()}
     </span>
   );
 }
+
 export function Feedback({
   error,
   message,
@@ -223,13 +307,14 @@ export function Feedback({
         </div>
       )}
       {loading && (
-        <div className="feedback loading" role="status">
+        <div className="feedback loading" aria-busy="true">
           Loading…
         </div>
       )}
     </>
   );
 }
+
 export function Field({
   label,
   children,
@@ -242,11 +327,12 @@ export function Field({
   return (
     <label className="field">
       <span>{label}</span>
-      {children}
       {hint && <small>{hint}</small>}
+      {children}
     </label>
   );
 }
+
 export function Form({
   children,
   onSubmit,
@@ -267,31 +353,43 @@ export function Form({
     </form>
   );
 }
+
 export interface Column<T> {
   label: string;
   render: (row: T) => ReactNode;
 }
+
 export function Table<T>({
   rows,
   columns,
   rowKey,
   onSelect,
   empty = "No records yet.",
+  caption,
 }: {
   rows: T[];
   columns: Column<T>[];
   rowKey: (row: T) => string;
   onSelect?: (row: T) => void;
   empty?: string;
+  caption?: string;
 }) {
   if (!rows.length) return <div className="empty">{empty}</div>;
   return (
-    <div className="table-wrap">
+    <div
+      className="table-wrap"
+      role="region"
+      tabIndex={0}
+      aria-label={caption ?? "Data table"}
+    >
       <table>
+        {caption && <caption className="visually-hidden">{caption}</caption>}
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.label}>{c.label}</th>
+              <th scope="col" key={c.label}>
+                {c.label}
+              </th>
             ))}
           </tr>
         </thead>
@@ -304,7 +402,10 @@ export function Table<T>({
               onKeyDown={
                 onSelect
                   ? (e) => {
-                      if (e.key === "Enter") onSelect(row);
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelect(row);
+                      }
                     }
                   : undefined
               }
@@ -320,6 +421,132 @@ export function Table<T>({
     </div>
   );
 }
+
+export interface TabItem {
+  id: string;
+  label: string;
+}
+
+export function Tabs({
+  label,
+  tabs,
+  active,
+  onChange,
+}: {
+  label: string;
+  tabs: TabItem[];
+  active: string;
+  onChange: (id: string) => void;
+}) {
+  const baseId = useId();
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const idx = tabs.findIndex((t) => t.id === active);
+    if (idx < 0) return;
+    let next = idx;
+    if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft")
+      next = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = tabs.length - 1;
+    else return;
+    e.preventDefault();
+    onChange(tabs[next].id);
+    const el = document.getElementById(`${baseId}-tab-${tabs[next].id}`);
+    el?.focus();
+  }
+  return (
+    <div
+      className="tabs-bar"
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+    >
+      {tabs.map((tab) => {
+        const selected = tab.id === active;
+        return (
+          <button
+            key={tab.id}
+            id={`${baseId}-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            className="tab-btn"
+            onClick={() => onChange(tab.id)}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ModalDialog({
+  open,
+  title,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (open && !el.open) {
+      if (typeof el.showModal === "function") {
+        el.showModal();
+      } else {
+        el.setAttribute("open", "");
+      }
+    } else if (!open && el.open) {
+      el.close();
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="modal-dialog"
+      aria-labelledby={titleId}
+      {...({ closedby: "any" } as Record<string, string>)}
+      onClose={() => {
+        if (dialogRef.current) dialogRef.current.returnValue = "";
+        onClose();
+      }}
+    >
+      <div className="modal-header">
+        <h1 id={titleId}>{title}</h1>
+        <button
+          type="button"
+          className="secondary compact"
+          aria-label="Close dialog"
+          onClick={onClose}
+        >
+          Close
+        </button>
+      </div>
+      <div className="modal-body">{children}</div>
+    </dialog>
+  );
+}
+
+export function JsonBlock({ value }: { value: unknown }) {
+  return (
+    <pre className="json-block">
+      <code>{JSON.stringify(value, null, 2)}</code>
+    </pre>
+  );
+}
+
 export function LoginLayout({
   kind,
   children,
@@ -367,6 +594,7 @@ export function LoginLayout({
     </div>
   );
 }
+
 export function Code({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -377,7 +605,7 @@ export function Code({ value }: { value: string }) {
         className="secondary compact"
         onClick={() =>
           navigator.clipboard
-            .writeText(value)
+            ?.writeText(value)
             .then(() => setCopied(true))
             .catch(() => setCopied(false))
         }
@@ -387,6 +615,7 @@ export function Code({ value }: { value: string }) {
     </div>
   );
 }
+
 export function CurrencySelect({
   value,
   onChange,

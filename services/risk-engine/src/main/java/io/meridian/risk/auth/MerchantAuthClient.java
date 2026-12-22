@@ -3,6 +3,7 @@ package io.meridian.risk.auth;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.meridian.risk.domain.DomainException;
+import io.meridian.risk.operations.TraceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -60,6 +61,7 @@ public class MerchantAuthClient {
                     .timeout(Duration.ofSeconds(3))
                     .header("Content-Type", "application/json")
                     .header("X-Internal-Secret", internalSecret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());

@@ -12,10 +12,15 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"meridian.local/merchant-gateway/internal/observability"
 )
 
 const maxBody = 4 << 20
@@ -30,17 +35,20 @@ type Config struct {
 	SettlementURL       string
 	MerchantDirectory   string
 	OperationsDirectory string
+	RateLimiter         RateLimiter
 }
 
 type Server struct {
-	core       *httputil.ReverseProxy
-	reporting  *httputil.ReverseProxy
-	merchantMS *httputil.ReverseProxy
-	risk       *httputil.ReverseProxy
-	settlement *httputil.ReverseProxy
-	merchant   http.Handler
-	operations http.Handler
-	readiness  []string
+	core        *httputil.ReverseProxy
+	reporting   *httputil.ReverseProxy
+	merchantMS  *httputil.ReverseProxy
+	risk        *httputil.ReverseProxy
+	settlement  *httputil.ReverseProxy
+	merchant    http.Handler
+	operations  http.Handler
+	readiness   []string
+	rateLimiter RateLimiter
+	metrics     *observability.Registry
 }
 
 func New(config Config) (http.Handler, error) {
@@ -90,14 +98,16 @@ func New(config Config) (http.Handler, error) {
 		readiness = append(readiness, strings.TrimRight(config.SettlementURL, "/")+"/ready")
 	}
 	return &Server{
-		core:       core,
-		reporting:  reporting,
-		merchantMS: merchantMS,
-		risk:       risk,
-		settlement: settlement,
-		readiness:  readiness,
-		merchant:   http.StripPrefix("/merchant/", http.FileServer(http.Dir(config.MerchantDirectory))),
-		operations: http.StripPrefix("/operations/", http.FileServer(http.Dir(config.OperationsDirectory))),
+		core:        core,
+		reporting:   reporting,
+		merchantMS:  merchantMS,
+		risk:        risk,
+		settlement:  settlement,
+		readiness:   readiness,
+		rateLimiter: config.RateLimiter,
+		metrics:     observability.NewRegistry("merchant-gateway"),
+		merchant:    spaFileServer("/merchant/", config.MerchantDirectory),
+		operations:  spaFileServer("/operations/", config.OperationsDirectory),
 	}, nil
 }
 
@@ -124,6 +134,7 @@ func proxy(raw string) (*httputil.ReverseProxy, error) {
 		ModifyResponse: func(response *http.Response) error {
 			response.Header.Set("Cache-Control", "no-store")
 			response.Header.Del("X-Request-Id")
+			response.Header.Del("traceparent")
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { fail(w, 502, "upstream_unavailable") },
@@ -142,12 +153,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Header.Set("X-Request-Id", requestID)
 	w.Header().Set("X-Request-Id", requestID)
+	span := observability.ParseOrCreate(r.Header.Get("traceparent"))
+	r.Header.Set("traceparent", span.Traceparent())
+	w.Header().Set("traceparent", span.Traceparent())
+	r = r.WithContext(observability.ContextWithSpan(r.Context(), span))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Path == "/metrics" {
+		if r.Method != http.MethodGet {
+			fail(w, 405, "method_not_allowed")
+			return
+		}
+		s.metrics.ServeMetrics(w, r)
+		return
+	}
+	s.metrics.IncInFlight()
 	start := time.Now()
 	tracked := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 	w = tracked
 	defer func() {
-		slog.Info("http_request", "request_id", requestID, "status", tracked.status, "duration_ms", time.Since(start).Milliseconds())
+		s.metrics.DecInFlight()
+		elapsed := time.Since(start)
+		route := observability.NormalizeRoute(r.URL.Path)
+		s.metrics.RecordHTTP(r.Method, route, tracked.status, elapsed)
+		slog.Info("http_request", "request_id", requestID, "trace_id", span.TraceID, "span_id", span.SpanID,
+			"method", r.Method, "route", route, "status", tracked.status, "duration_ms", elapsed.Milliseconds())
 	}()
 
 	p := r.URL.Path
@@ -179,21 +208,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		servePortal(w, r, s.merchant)
 	case strings.HasPrefix(p, "/operations/"):
 		servePortal(w, r, s.operations)
-	case strings.HasPrefix(p, "/v1/merchants/"):
+	case strings.HasPrefix(p, "/v1/merchants/") || strings.HasPrefix(p, "/v2/merchants/"):
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 			fail(w, 401, "unauthorized")
+			return
+		}
+		if !s.allowMerchantRequest(w, r, p) {
 			return
 		}
 		if !readBody(w, r) {
 			return
 		}
-		if strings.HasSuffix(p, "/reports/statement.csv") {
+		if isReportingRoute(p) {
 			s.reporting.ServeHTTP(w, r)
 		} else if isMerchantSettlementRoute(p) {
 			s.settlement.ServeHTTP(w, r)
 		} else {
 			s.core.ServeHTTP(w, r)
 		}
+	case p == "/ops/v1/payments/expire-stale":
+		if !hasOpsAuth(r) {
+			fail(w, 401, "unauthorized")
+			return
+		}
+		if !readBody(w, r) {
+			return
+		}
+		s.core.ServeHTTP(w, r)
 	case p == "/v1/auth/sessions" || p == "/v1/auth/sessions/current":
 		if !readBody(w, r) {
 			return
@@ -296,6 +337,53 @@ func isOpsSettlementRoute(p string) bool {
 	default:
 		return false
 	}
+}
+
+func isReportingRoute(p string) bool {
+	if strings.HasSuffix(p, "/reports/statement.csv") || strings.HasSuffix(p, "/reports/activity-summary") {
+		return true
+	}
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	// /v1/merchants/{merchantId}/reports/exports...
+	return len(parts) >= 5 && parts[3] == "reports" && parts[4] == "exports"
+}
+
+func (s *Server) allowMerchantRequest(w http.ResponseWriter, r *http.Request, p string) bool {
+	if s.rateLimiter == nil {
+		return true
+	}
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	if len(parts) < 3 {
+		return true
+	}
+	merchantID := parts[2]
+	res := s.rateLimiter.Allow(r.Context(), merchantID)
+	w.Header().Set("X-RateLimit-Limit", strconv.Itoa(res.Limit))
+	w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+	if !res.Allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(res.RetryAfterSec))
+		fail(w, http.StatusTooManyRequests, "rate_limit_exceeded")
+		return false
+	}
+	return true
+}
+
+func spaFileServer(prefix, dir string) http.Handler {
+	fs := http.StripPrefix(prefix, http.FileServer(http.Dir(dir)))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rel := strings.TrimPrefix(r.URL.Path, prefix)
+		if rel != "" && !strings.HasSuffix(rel, "/") && !strings.Contains(path.Base(rel), ".") {
+			candidate := filepath.Join(dir, filepath.FromSlash(rel))
+			if _, err := os.Stat(candidate); errors.Is(err, os.ErrNotExist) {
+				index := filepath.Join(dir, "index.html")
+				if _, ierr := os.Stat(index); ierr == nil {
+					http.ServeFile(w, r, index)
+					return
+				}
+			}
+		}
+		fs.ServeHTTP(w, r)
+	})
 }
 
 func isMerchantSettlementRoute(p string) bool {

@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"meridian.local/notification-service/internal/observability"
 )
 
 type Lease struct {
@@ -71,6 +73,7 @@ func (c *Client) post(ctx context.Context, segments []string, body any, result a
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Notification-Secret", c.secret)
+	request.Header.Set("traceparent", observability.TraceparentFromContext(ctx))
 	response, err := c.http.Do(request)
 	if err != nil {
 		return errors.New("notification queue unavailable")

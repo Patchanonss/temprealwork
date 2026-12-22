@@ -28,7 +28,8 @@ public class SchemaMigrator {
             "V012__reconciliation_source_scope.sql",
             "V013__webhook_delivery.sql",
             "V014__provider_routing.sql",
-            "V015__outbox_kafka_and_projection.sql");
+            "V015__outbox_kafka_and_projection.sql",
+            "V016__phase9_payment_depth_and_routing.sql");
     private final DataSource dataSource;
 
     public SchemaMigrator(DataSource dataSource) {

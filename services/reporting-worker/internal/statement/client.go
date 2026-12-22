@@ -10,10 +10,16 @@ import (
 	"net/url"
 	"regexp"
 	"time"
+
+	"meridian.local/reporting-worker/internal/observability"
 )
 
-const maxRows = 10000
-const maxBody = 16 << 20
+const (
+	DefaultPageSize     = 10000
+	DefaultMaxPages     = 50
+	DefaultMaxTotalRows = 50000
+	maxBody             = 16 << 20
+)
 
 var merchantPattern = regexp.MustCompile("^[A-Za-z0-9_-]{1,100}$")
 var currencyPattern = regexp.MustCompile("^[A-Z]{3}$")
@@ -68,8 +74,11 @@ type UpstreamError struct {
 func (e *UpstreamError) Error() string { return e.Code }
 
 type Client struct {
-	base *url.URL
-	http *http.Client
+	base         *url.URL
+	http         *http.Client
+	PageSize     int
+	MaxPages     int
+	MaxTotalRows int
 }
 
 func NewClient(base string, timeout time.Duration) (*Client, error) {
@@ -78,18 +87,78 @@ func NewClient(base string, timeout time.Duration) (*Client, error) {
 		parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return nil, errors.New("invalid financial-core URL")
 	}
-	return &Client{base: parsed, http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}}, nil
+	return &Client{
+		base: parsed,
+		http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}},
+		PageSize:     DefaultPageSize,
+		MaxPages:     DefaultMaxPages,
+		MaxTotalRows: DefaultMaxTotalRows,
+	}, nil
 }
 
+// Fetch retrieves all pages of a merchant statement within the configured page and row limits (REP-405).
 func (c *Client) Fetch(ctx context.Context, q Query, bearer string) (Statement, error) {
+	pageSize := c.PageSize
+	if pageSize <= 0 || pageSize > 10000 {
+		pageSize = DefaultPageSize
+	}
+	maxPages := c.MaxPages
+	if maxPages <= 0 {
+		maxPages = DefaultMaxPages
+	}
+	maxTotalRows := c.MaxTotalRows
+	if maxTotalRows <= 0 {
+		maxTotalRows = DefaultMaxTotalRows
+	}
+
+	var combined Statement
+	seenCursors := make(map[string]struct{})
+	cursor := ""
+
+	for page := 1; page <= maxPages; page++ {
+		part, err := c.fetchPage(ctx, q, bearer, cursor, pageSize)
+		if err != nil {
+			return Statement{}, err
+		}
+		if page == 1 {
+			combined = Statement{
+				MerchantID: part.MerchantID,
+				Currency:   part.Currency,
+				From:       part.From,
+				To:         part.To,
+				Items:      make([]Item, 0, len(part.Items)),
+			}
+		}
+		if len(combined.Items)+len(part.Items) > maxTotalRows {
+			return Statement{}, &UpstreamError{Status: 422, Code: "report_period_too_large"}
+		}
+		combined.Items = append(combined.Items, part.Items...)
+		if part.NextCursor == nil || *part.NextCursor == "" {
+			combined.NextCursor = nil
+			return combined, nil
+		}
+		next := *part.NextCursor
+		if _, dup := seenCursors[next]; dup {
+			return Statement{}, &UpstreamError{Status: 422, Code: "report_period_too_large"}
+		}
+		seenCursors[next] = struct{}{}
+		cursor = next
+	}
+	return Statement{}, &UpstreamError{Status: 422, Code: "report_period_too_large"}
+}
+
+func (c *Client) fetchPage(ctx context.Context, q Query, bearer, cursor string, limit int) (Statement, error) {
 	endpoint := c.base.JoinPath("v1", "merchants", q.MerchantID, "reports", "statement")
 	params := endpoint.Query()
 	params.Set("currency", q.Currency)
 	params.Set("from", q.From.UTC().Format(time.RFC3339Nano))
 	params.Set("to", q.To.UTC().Format(time.RFC3339Nano))
-	params.Set("limit", fmt.Sprint(maxRows))
+	params.Set("limit", fmt.Sprint(limit))
+	if cursor != "" {
+		params.Set("cursor", cursor)
+	}
 	endpoint.RawQuery = params.Encode()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
@@ -97,6 +166,7 @@ func (c *Client) Fetch(ctx context.Context, q Query, bearer string) (Statement, 
 	}
 	request.Header.Set("Authorization", bearer)
 	request.Header.Set("Accept", "application/json")
+	request.Header.Set("traceparent", observability.TraceparentFromContext(ctx))
 	response, err := c.http.Do(request)
 	if err != nil {
 		return Statement{}, &UpstreamError{Status: 502, Code: "report_source_unavailable"}
@@ -122,7 +192,7 @@ func (c *Client) Fetch(ctx context.Context, q Query, bearer string) (Statement, 
 	if err = decoder.Decode(&report); err != nil {
 		return Statement{}, &UpstreamError{Status: 502, Code: "invalid_report_source"}
 	}
-	if report.NextCursor != nil || len(report.Items) > maxRows {
+	if len(report.Items) > limit {
 		return Statement{}, &UpstreamError{Status: 422, Code: "report_period_too_large"}
 	}
 	if report.MerchantID != q.MerchantID || report.Currency != q.Currency || !report.To.After(report.From) {

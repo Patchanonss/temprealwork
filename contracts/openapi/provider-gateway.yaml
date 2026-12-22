@@ -17,6 +17,44 @@ paths:
                 type: object
                 properties:
                   status: {type: string, example: UP}
+  /ready:
+    get:
+      summary: Readiness probe verifying processor state storage writability
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: UP}
+        '503': {$ref: '#/components/responses/Error'}
+  /internal/v1/faults:
+    post:
+      summary: Configure simulated per-provider fault injection
+      parameters:
+        - in: header
+          name: X-Provider-Secret
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: Fault rule applied}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Clear simulated fault injection rules
+      parameters:
+        - in: header
+          name: X-Provider-Secret
+          required: true
+          schema: {type: string}
+        - in: query
+          name: provider
+          schema: {type: string}
+      responses:
+        '204': {description: Cleared}
+        '401': {$ref: '#/components/responses/Error'}
   /internal/v1/operations:
     post:
       summary: Execute or replay a simulated provider operation
@@ -154,19 +192,19 @@ components:
       additionalProperties: false
       required: [commandId, paymentId, operation, amountMinor, currency, scenario]
       properties:
-        provider: {type: string, enum: [CARD_SIMULATOR, BANK_SIMULATOR], description: Optional for legacy requests}
+        provider: {type: string, enum: [CARD_SIMULATOR, BANK_SIMULATOR, WALLET_SIMULATOR], description: Optional for legacy requests}
         merchantId: {type: string}
         commandId: {type: string, format: uuid}
         paymentId: {type: string, format: uuid}
-        operation: {type: string, enum: [AUTHORIZE, CAPTURE, CANCEL]}
+        operation: {type: string, enum: [AUTHORIZE, CAPTURE, CANCEL, REVERSE, EXPIRE]}
         amountMinor:
           type: integer
           format: int64
           minimum: 0
-          description: Positive for authorize and capture, zero for cancel.
+          description: Positive for authorize and capture, non-negative for reverse, zero for cancel/expire.
           example: 1000
         currency: {type: string, pattern: '^[A-Z]{3}$', example: USD}
-        scenario: {type: string, enum: [APPROVE, DECLINE, TIMEOUT_ONCE, DUPLICATE_CALLBACK]}
+        scenario: {type: string, enum: [APPROVE, DECLINE, TIMEOUT_ONCE, DUPLICATE_CALLBACK, SCA_CHALLENGE]}
     Result:
       type: object
       required: [commandId, paymentId, operation, amountMinor, currency, outcome]

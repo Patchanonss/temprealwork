@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.meridian.financial.domain.DomainException;
 import io.meridian.financial.domain.Payment;
+import io.meridian.financial.operations.TraceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -56,6 +57,7 @@ public class RiskClient {
                     .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("X-Internal-Secret", internalSecret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());

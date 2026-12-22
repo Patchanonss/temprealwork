@@ -20,6 +20,7 @@ public class WebhookStore {
     private enum Source { PAYMENT, MOVEMENT, DISPUTE, RISK }
     private record Event(UUID id,Source source,String merchant,String type,String payload,Instant occurredAt) {}
     public record Claimed(Delivery delivery,UUID leaseToken,Instant leaseExpiresAt,boolean subscriptionActive) {}
+    public record DeliveryCursor(Instant createdAt,UUID id) {}
     private final JdbcTemplate sql;
 
     private static Instant instant(java.sql.ResultSet rs,String name) throws java.sql.SQLException {
@@ -63,7 +64,23 @@ public class WebhookStore {
                 """,id);
     }
     public List<Delivery> deliveries(UUID subscription,int limit) {
-        return sql.query(deliveryQuery+" WHERE d.subscription_id=? ORDER BY d.created_at DESC,d.id LIMIT ?",deliveryMapper,subscription,limit);
+        return deliveries(subscription,null,null,null,null,limit);
+    }
+    public List<Delivery> deliveries(UUID subscription,Status status,Instant from,Instant to,DeliveryCursor cursor,int limit) {
+        StringBuilder q=new StringBuilder(deliveryQuery).append(" WHERE d.subscription_id=?");
+        java.util.List<Object> args=new java.util.ArrayList<>();
+        args.add(subscription);
+        if (status!=null) { q.append(" AND d.status=?"); args.add(status.name()); }
+        if (from!=null) { q.append(" AND d.created_at>=?"); args.add(Timestamp.from(from)); }
+        if (to!=null) { q.append(" AND d.created_at<?"); args.add(Timestamp.from(to)); }
+        if (cursor!=null) {
+            q.append(" AND (d.created_at,d.id)<(?,?)");
+            args.add(Timestamp.from(cursor.createdAt()));
+            args.add(cursor.id());
+        }
+        q.append(" ORDER BY d.created_at DESC,d.id DESC LIMIT ?");
+        args.add(limit);
+        return sql.query(q.toString(),deliveryMapper,args.toArray());
     }
     public List<Attempt> attempts(UUID delivery) {
         return sql.query("SELECT * FROM webhook_attempt WHERE delivery_id=? ORDER BY attempt_number",(rs,n)->

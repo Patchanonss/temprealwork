@@ -12,11 +12,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"meridian.local/notification-service/internal/observability"
 )
 
 type Sender struct {
 	origins map[string]bool
 	http    *http.Client
+	breaker *CircuitBreaker
 }
 
 func NewSender(config string) (*Sender, error) {
@@ -32,9 +35,17 @@ func NewSender(config string) (*Sender, error) {
 		}
 		origins[key] = true
 	}
-	return &Sender{origins: origins, http: &http.Client{Timeout: 4 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Sender{
+		origins: origins,
+		http: &http.Client{Timeout: 4 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		breaker: NewCircuitBreaker(5, 15*time.Second),
+	}, nil
 }
+
+func (s *Sender) Breaker() *CircuitBreaker { return s.breaker }
+
+func (s *Sender) SetBreaker(cb *CircuitBreaker) { s.breaker = cb }
 
 func origin(u *url.URL) (string, error) {
 	if u.Hostname() == "" || u.User != nil || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -68,6 +79,9 @@ func (s *Sender) Send(ctx context.Context, lease Lease) Outcome {
 	if err != nil || !s.origins[key] {
 		return fail("Webhook origin is not allowed")
 	}
+	if s.breaker != nil && !s.breaker.Allow(key) {
+		return fail("Webhook endpoint circuit open")
+	}
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(lease.Body))
 	if err != nil {
@@ -78,8 +92,12 @@ func (s *Sender) Send(ctx context.Context, lease Lease) Outcome {
 	request.Header.Set("X-Meridian-Timestamp", timestamp)
 	request.Header.Set("X-Meridian-Signature", Signature(lease.SigningSecret, timestamp, lease.Body))
 	request.Header.Set("X-Meridian-Attempt", strconv.Itoa(lease.AttemptNumber))
+	request.Header.Set("traceparent", observability.TraceparentFromContext(ctx))
 	response, err := s.http.Do(request)
 	if err != nil {
+		if s.breaker != nil {
+			s.breaker.RecordFailure(key)
+		}
 		return fail("Webhook endpoint unavailable")
 	}
 	defer response.Body.Close()
@@ -87,7 +105,13 @@ func (s *Sender) Send(ctx context.Context, lease Lease) Outcome {
 	code := response.StatusCode
 	result.StatusCode = &code
 	if code < 200 || code >= 300 {
+		if s.breaker != nil && code >= 500 {
+			s.breaker.RecordFailure(key)
+		}
 		return fail("Webhook endpoint rejected delivery")
+	}
+	if s.breaker != nil {
+		s.breaker.RecordSuccess(key)
 	}
 	return result
 }

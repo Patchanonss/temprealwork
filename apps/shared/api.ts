@@ -12,7 +12,20 @@ export class ApiError extends Error {
 
 export type Credentials =
   | { token: string; merchantId: string }
-  | { opsSecret: string };
+  | { opsSecret: string }
+  | { operatorToken: string; operatorEmail?: string };
+
+export function authHeaders(credentials?: Credentials): Headers {
+  const headers = new Headers({ Accept: "application/json" });
+  if (credentials && "token" in credentials) {
+    headers.set("Authorization", "Bearer " + credentials.token);
+  } else if (credentials && "operatorToken" in credentials) {
+    headers.set("Authorization", "Bearer " + credentials.operatorToken);
+  } else if (credentials && "opsSecret" in credentials) {
+    headers.set("X-Ops-Secret", credentials.opsSecret);
+  }
+  return headers;
+}
 
 export async function request<T>(
   path: string,
@@ -24,14 +37,11 @@ export async function request<T>(
     signal?: AbortSignal;
   } = {},
 ): Promise<T> {
-  const headers = new Headers({ Accept: "application/json" });
-  if (credentials && "token" in credentials)
-    headers.set("Authorization", "Bearer " + credentials.token);
-  if (credentials && "opsSecret" in credentials)
-    headers.set("X-Ops-Secret", credentials.opsSecret);
+  const headers = authHeaders(credentials);
   if (options.key) headers.set("Idempotency-Key", options.key);
-  if (options.body !== undefined)
+  if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
+  }
   const response = await fetch(path, {
     method: options.method ?? "GET",
     headers,
@@ -42,55 +52,81 @@ export async function request<T>(
     const body = (await response.json().catch(() => ({}))) as {
       code?: string;
       message?: string;
+      error?: string;
     };
     throw new ApiError(
       response.status,
-      body.code ?? "request_failed",
-      body.message ?? body.code ?? `Request failed (${response.status})`,
+      body.code ?? body.error ?? "request_failed",
+      body.message ??
+        body.code ??
+        body.error ??
+        `Request failed (${response.status})`,
     );
   }
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const text = await response.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
 }
 
 export function merchantPath(merchantId: string) {
   return `/v1/merchants/${encodeURIComponent(merchantId)}`;
 }
+
+export function merchantV2Path(merchantId: string) {
+  return `/v2/merchants/${encodeURIComponent(merchantId)}`;
+}
+
 export function opsPath(merchantId: string) {
   return `/ops/v1/merchants/${encodeURIComponent(merchantId)}`;
+}
+
+function credentialKeyOf(credentials: Credentials): string {
+  if ("token" in credentials) return credentials.token + credentials.merchantId;
+  if ("operatorToken" in credentials) return credentials.operatorToken;
+  return credentials.opsSecret;
 }
 
 export function useResource<T>(path: string | null, credentials: Credentials) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
-  const credentialKey =
-    "token" in credentials
-      ? credentials.token + credentials.merchantId
-      : credentials.opsSecret;
+  const credentialKey = credentialKeyOf(credentials);
   useEffect(() => {
     if (!path) {
       setData(undefined);
       setError("");
+      setErrorStatus(null);
+      setLoading(false);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
     setError("");
+    setErrorStatus(null);
     setData(undefined);
     request<T>(path, credentials, { signal: controller.signal })
       .then(setData)
       .catch((e) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(e instanceof Error ? e.message : "Unable to load data");
+          setErrorStatus(e instanceof ApiError ? e.status : null);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [path, credentialKey, revision]);
-  return { data, error, loading, reload: () => setRevision((v) => v + 1) };
+  return {
+    data,
+    error,
+    errorStatus,
+    loading,
+    reload: () => setRevision((v) => v + 1),
+  };
 }
 
 // Preserve the same key after ambiguous failures or manual risk review. A successful
@@ -131,7 +167,7 @@ export function useCommands(credentials: Credentials) {
       setBusy(false);
     }
   }
-  return { execute, busy, error, message };
+  return { execute, busy, error, message, clearFeedback: () => { setError(""); setMessage(""); } };
 }
 
 export function minor(value: string): number {
@@ -141,8 +177,8 @@ export function minor(value: string): number {
   return n;
 }
 
-export function money(value: number | undefined, currency: string) {
-  if (value === undefined) return "—";
+export function money(value: number | undefined | null, currency: string) {
+  if (value === undefined || value === null) return "—";
   if (!Number.isSafeInteger(value)) return "Amount exceeds browser precision";
   try {
     const formatter = new Intl.NumberFormat("en-US", {
@@ -163,12 +199,15 @@ export function period(days = 30) {
     to: now.toISOString(),
   };
 }
+
 export function query(values: Record<string, string>) {
   return new URLSearchParams(values).toString();
 }
+
 export function short(id: string | null | undefined) {
   return id ? id.slice(0, 8) + "…" : "—";
 }
+
 export function date(value: string | undefined | null) {
   return value
     ? new Date(value).toLocaleString("en-US", {
@@ -176,4 +215,11 @@ export function date(value: string | undefined | null) {
         timeStyle: "short",
       })
     : "—";
+}
+
+export function isUuid(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value.trim(),
+  );
 }

@@ -1,0 +1,242 @@
+openapi: 3.0.3
+info:
+  title: Meridian Pay Payments v2 API
+  version: 2.0.0
+  description: Enriched payment lifecycle supporting multi-capture, authorization expiry, reversals, simulated 3DS/SCA challenges, and cursor-paginated time-range search alongside backward-compatible /v1/ endpoints.
+servers:
+  - url: http://127.0.0.1:8083
+paths:
+  /v2/merchants/{merchantId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Create a payment (v2)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor, currency]
+              properties:
+                amountMinor: {type: integer, format: int64, minimum: 1}
+                currency: {type: string, pattern: '^[A-Z]{3}$'}
+                scenario: {type: string, enum: [APPROVE, DECLINE, TIMEOUT_ONCE, DUPLICATE_CALLBACK, SCA_CHALLENGE]}
+                captureMode: {type: string, enum: [SINGLE, MULTIPLE], default: SINGLE}
+                scaRequired: {type: boolean, default: false}
+                authExpiresInSeconds: {type: integer, format: int64, minimum: 1, maximum: 2592000}
+      responses:
+        '201':
+          description: Created payment detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetailV2'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      security: [{MerchantBearer: []}]
+      summary: Search payments by bounded creation period and cursor pagination (PAY-101)
+      description: "from is inclusive and to is exclusive. Results are ordered by (created_at DESC, id DESC)."
+      parameters:
+        - in: query
+          name: status
+          schema: {$ref: '#/components/schemas/PaymentStatus'}
+        - in: query
+          name: from
+          schema: {type: string, format: date-time}
+        - in: query
+          name: to
+          schema: {type: string, format: date-time}
+        - in: query
+          name: cursor
+          schema: {type: string}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        '200':
+          description: Paginated payment results
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentPageV2'}
+        default: {$ref: '#/components/responses/Error'}
+  /v2/merchants/{merchantId}/payments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      security: [{MerchantBearer: []}]
+      summary: Get enriched payment detail
+      responses:
+        '200':
+          description: Payment detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetailV2'}
+        default: {$ref: '#/components/responses/Error'}
+  /v2/merchants/{merchantId}/payments/{id}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Authorize a payment (triggers SCA challenge if required)
+      responses:
+        '200':
+          description: Updated payment detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetailV2'}
+        default: {$ref: '#/components/responses/Error'}
+  /v2/merchants/{merchantId}/payments/{id}/sca/complete:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Complete a simulated 3DS/SCA challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: {type: string, enum: [APPROVED, FAILED]}
+      responses:
+        '200':
+          description: Payment detail after SCA completion
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetailV2'}
+        default: {$ref: '#/components/responses/Error'}
+  /v2/merchants/{merchantId}/payments/{id}/capture:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Capture authorized funds (supports multiple partial captures)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor]
+              properties:
+                amountMinor: {type: integer, format: int64, minimum: 1}
+                finalCapture: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Payment detail after capture
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetailV2'}
+        default: {$ref: '#/components/responses/Error'}
+  /v2/merchants/{merchantId}/payments/{id}/reverse:
+    parameters:
+      - $ref: '#/components/parameters/Merchant'
+      - $ref: '#/components/parameters/PaymentId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      security: [{MerchantBearer: []}]
+      summary: Reverse an authorized or captured payment with compensating journal entry
+      responses:
+        '200':
+          description: Reversed payment detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetailV2'}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/payments/expire-stale:
+    post:
+      security: [{OpsSecret: []}]
+      summary: Expire stale authorizations past their authExpiresAt deadline (PAY-103)
+      parameters:
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Expiry sweep summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  expiredCount: {type: integer}
+                  paymentIds: {type: array, items: {type: string, format: uuid}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    MerchantBearer: {type: http, scheme: bearer}
+    OpsSecret: {type: apiKey, in: header, name: X-Ops-Secret}
+  parameters:
+    Merchant: {in: path, name: merchantId, required: true, schema: {type: string}}
+    PaymentId: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    IdempotencyKey: {in: header, name: Idempotency-Key, required: true, schema: {type: string}}
+  schemas:
+    PaymentStatus:
+      type: string
+      enum: [CREATED, REQUIRES_ACTION, AUTHORIZED, PARTIALLY_CAPTURED, CAPTURED, REVERSED, EXPIRED, CANCELED, DECLINED]
+    CaptureRecord:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        commandId: {type: string, format: uuid}
+        amountMinor: {type: integer, format: int64}
+        currency: {type: string}
+        finalCapture: {type: boolean}
+        createdAt: {type: string, format: date-time}
+    ScaChallenge:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        merchantId: {type: string}
+        method: {type: string}
+        status: {type: string, enum: [PENDING, APPROVED, FAILED, EXPIRED]}
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+    PaymentDetailV2:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        amountMinor: {type: integer, format: int64}
+        currency: {type: string}
+        scenario: {type: string}
+        status: {$ref: '#/components/schemas/PaymentStatus'}
+        authorizedMinor: {type: integer, format: int64}
+        capturedMinor: {type: integer, format: int64}
+        reversedMinor: {type: integer, format: int64}
+        remainingCapturableMinor: {type: integer, format: int64}
+        authExpiresAt: {type: string, format: date-time, nullable: true}
+        captureMode: {type: string, enum: [SINGLE, MULTIPLE]}
+        scaRequired: {type: boolean}
+        captures: {type: array, items: {$ref: '#/components/schemas/CaptureRecord'}}
+        scaChallenge: {$ref: '#/components/schemas/ScaChallenge', nullable: true}
+    PaymentPageV2:
+      type: object
+      properties:
+        items: {type: array, items: {type: object}}
+        nextCursor: {type: string, nullable: true}
+        hasMore: {type: boolean}
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: {type: string}
+              message: {type: string}

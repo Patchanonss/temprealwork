@@ -7,7 +7,7 @@ Meridian Pay provides a runnable engineering testbed with realistic cross-domain
 | Activity | Resources |
 | --- | --- |
 | Implement features or investigate suspected defects | [20 engineering tickets](backlog.md) |
-| Triage operational incidents and rehearse recovery | [Six runnable incidents](../incidents/README.md) |
+| Triage operational incidents and rehearse recovery | [Eight runnable incidents](../incidents/README.md) (`INC-001`–`INC-008`) |
 | Review a proposed change | [Three review patches](reviews/README.md) |
 | Determine module ownership | [Domain teams](ownership.md) |
 | Review historical design choices | [Release timeline](#release-timeline), [ADRs](../adr/) |
@@ -25,6 +25,8 @@ GitHub issue templates cover feature requests, bugs, and incident investigations
 | `e557839` | Phase 3 | Risk, disputes, reconciliation and reporting |
 | `681e294` | Phase 4 | Portals, gateway, pinned provider routing and durable webhooks |
 | `8271cf6` | Phase 5 | Operational readiness, contract checks, synthetic load and restart verification |
+| `44d0902` | Phases 7–8 | Microservice extraction (`merchant-management`, `risk-engine`, `settlement-operations`), Kafka/Redis, fees, reserves, and payout governance |
+| Current | Phases 9–11 | Payment core v2 & multi-provider failover, Go hardening, modular portals & full test pyramid, Prometheus `/metrics`, W3C `traceparent`, `OPS-701`/`OPS-702`, and modular CI |
 
 Use `git show <commit>` to view a particular release and its migrations. The [roadmap](../roadmap.md) records each phase's implemented scope and remaining product growth.
 

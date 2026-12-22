@@ -1,0 +1,79 @@
+name: Integration and Compose verification
+on:
+  push:
+    paths:
+      - 'services/**'
+      - 'apps/**'
+      - 'contracts/**'
+      - 'infrastructure/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'Makefile'
+      - '.github/workflows/integration.yml'
+  pull_request:
+    paths:
+      - 'services/**'
+      - 'apps/**'
+      - 'contracts/**'
+      - 'infrastructure/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'Makefile'
+      - '.github/workflows/integration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-integration:
+    name: Full stack integration, contracts, performance, and recovery
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make up
+      - name: Wait for all eight services
+        run: |
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:8080/ready \
+              && curl --fail --silent http://127.0.0.1:8081/ready \
+              && curl --fail --silent http://127.0.0.1:8082/health \
+              && curl --fail --silent http://127.0.0.1:8083/ready \
+              && curl --fail --silent http://127.0.0.1:8084/health \
+              && curl --fail --silent http://127.0.0.1:8085/ready \
+              && curl --fail --silent http://127.0.0.1:8086/ready \
+              && curl --fail --silent http://127.0.0.1:8087/ready; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify Prometheus /metrics on all eight services
+        run: |
+          for port in 8080 8081 8082 8083 8084 8085 8086 8087; do
+            curl --fail --silent "http://127.0.0.1:${port}/metrics" | grep -q "meridian_service_info"
+          done
+      - run: make integration
+        env:
+          NOTIFICATION_TARGET_ORIGIN: http://notification-service:8084
+      - run: make live-contract-test
+      - run: make load-test
+      - run: python3 tests/performance/mixed_workload.py --merchants 2 --operations 16 --workers 4
+      - run: make compose-database-test
+      - name: Exercise restart and migration history
+        run: python3 scripts/verify_restart.py -- docker compose -f infrastructure/compose/compose.yaml restart financial-core
+      - name: Verify strict merchant authentication after migration replay
+        env:
+          LEGACY_MERCHANT_ACCESS: 'false'
+          STRICT_MERCHANT_ACCESS: 'true'
+        run: |
+          python3 scripts/verify_restart.py -- docker compose -f infrastructure/compose/compose.yaml up -d --force-recreate financial-core
+          python3 tests/end-to-end/phase5_test.py -v
+      - name: Seed distributed incident exercises
+        env:
+          NOTIFICATION_TARGET_ORIGIN: http://notification-service:8084
+        run: python3 scripts/engineering_scenarios.py seed all --output .local/ci-incidents.json
+      - if: failure()
+        run: docker compose -f infrastructure/compose/compose.yaml logs --no-color
+      - if: always()
+        run: make down

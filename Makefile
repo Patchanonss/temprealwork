@@ -2,7 +2,7 @@ MAVEN ?= mvn
 LOCAL_DB_PORT ?= 15432
 COMPOSE = docker compose -f infrastructure/compose/compose.yaml
 
-.PHONY: build test java-build go-build java-test go-test up down integration logs loc local database-test compose-database-test portal-build portal-test contract-test load-test simulation-test incident-test
+.PHONY: build test java-build go-build java-test go-test up down integration logs loc local database-test compose-database-test portal-build portal-test portal-e2e contract-test live-contract-test load-test performance-test simulation-test incident-test restore-rehearsal
 
 build: java-build go-build portal-build
 
@@ -26,6 +26,11 @@ portal-build:
 portal-test:
 	@test -d node_modules || npm ci --no-audit --no-fund
 	npm run typecheck
+	npm test
+
+portal-e2e:
+	@test -d node_modules || npm ci --no-audit --no-fund
+	npm run test:e2e
 
 test: java-test go-test portal-test contract-test simulation-test
 
@@ -61,6 +66,7 @@ integration:
 	python3 tests/end-to-end/phase5_test.py -v
 	python3 tests/end-to-end/phase7_test.py -v
 	python3 tests/end-to-end/phase8_test.py -v
+	python3 tests/end-to-end/phase9_test.py -v
 
 database-test:
 	psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$(LOCAL_DB_PORT)" -U meridian -d meridian -f tests/database/ledger_constraints.sql -f tests/database/movement_constraints.sql -f tests/database/dispute_constraints.sql -f tests/database/webhook_constraints.sql
@@ -77,9 +83,20 @@ loc:
 
 contract-test:
 	python3 scripts/check_contracts.py
+	python3 tests/contract/event_schema_conformance_test.py -v
+	python3 tests/contract/restore_rehearsal_test.py -v
+
+restore-rehearsal:
+	python3 scripts/restore_rehearsal.py --source-state "$(SOURCE_STATE)" --backup-dir "$(BACKUP_DIR)" --restore-state "$(RESTORE_STATE)" $(if $(MERCHANT_ID),--merchant-id "$(MERCHANT_ID)")
+
+live-contract-test:
+	python3 tests/contract/openapi_conformance_test.py -v
 
 load-test:
 	python3 scripts/synthetic_load.py
+
+performance-test:
+	python3 tests/performance/mixed_workload.py
 
 simulation-test:
 	python3 scripts/engineering_scenarios.py list

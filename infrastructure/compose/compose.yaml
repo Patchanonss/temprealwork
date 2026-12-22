@@ -191,20 +191,30 @@ services:
     build: ../../services/reporting-worker
     environment:
       FINANCIAL_CORE_URL: http://financial-core:8080
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     ports:
       - "127.0.0.1:8082:8082"
     depends_on:
-      - financial-core
+      financial-core:
+        condition: service_started
+      kafka:
+        condition: service_healthy
   notification-service:
     build: ../../services/notification-service
     environment:
       FINANCIAL_CORE_URL: http://financial-core:8080
       NOTIFICATION_SECRET: ${NOTIFICATION_SECRET:-local-notification-secret}
       WEBHOOK_ALLOWED_ORIGINS: ${WEBHOOK_ALLOWED_ORIGINS:-http://notification-service:8084}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     ports:
       - "127.0.0.1:8084:8084"
     depends_on:
-      - financial-core
+      financial-core:
+        condition: service_started
+      kafka:
+        condition: service_healthy
   merchant-gateway:
     build:
       context: ../..
@@ -215,14 +225,25 @@ services:
       MERCHANT_MANAGEMENT_URL: http://merchant-management:8085
       RISK_ENGINE_URL: http://risk-engine:8086
       SETTLEMENT_OPERATIONS_URL: http://settlement-operations:8087
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
     ports:
       - "127.0.0.1:8083:8083"
     depends_on:
-      - financial-core
-      - merchant-management
-      - risk-engine
-      - settlement-operations
-      - reporting-worker
+      financial-core:
+        condition: service_started
+      merchant-management:
+        condition: service_started
+      risk-engine:
+        condition: service_started
+      settlement-operations:
+        condition: service_started
+      reporting-worker:
+        condition: service_started
+      redis:
+        condition: service_healthy
 volumes:
   financial-data:
   merchant-data:

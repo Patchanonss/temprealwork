@@ -5,6 +5,7 @@ import io.meridian.financial.domain.DomainException;
 import io.meridian.financial.domain.Payment;
 import io.meridian.financial.domain.PaymentCommand;
 import io.meridian.financial.movement.Movement;
+import io.meridian.financial.operations.TraceContext;
 import io.meridian.financial.routing.RoutingStore;
 import io.meridian.financial.routing.ProviderRoute.Provider;
 import io.meridian.financial.reporting.FinancialActivity;
@@ -59,7 +60,11 @@ public class ProviderClient {
     }
 
     public Result execute(PaymentCommand command, Payment payment) {
-        Request body = new Request(command.id(), payment.id(), payment.merchantId(), routing.provider(payment.id()), command.operation(), command.amountMinor(),
+        return execute(command, payment, routing.provider(payment.id()));
+    }
+
+    public Result execute(PaymentCommand command, Payment payment, Provider provider) {
+        Request body = new Request(command.id(), payment.id(), payment.merchantId(), provider, command.operation(), command.amountMinor(),
                 payment.currency(), payment.scenario());
         return post("/internal/v1/operations", body, Result.class);
     }
@@ -75,7 +80,8 @@ public class ProviderClient {
                 +"&to="+URLEncoder.encode(period.to().toString(),StandardCharsets.UTF_8);
         try {
             HttpRequest request=HttpRequest.newBuilder(URI.create(baseUrl+path)).timeout(timeout)
-                    .header("X-Provider-Secret",secret).GET().build();
+                    .header("X-Provider-Secret",secret)
+                    .header("traceparent",TraceContext.currentTraceparent()).GET().build();
             HttpResponse<String> response=client.send(request,HttpResponse.BodyHandlers.ofString());
             if (response.statusCode()!=200) throw new DomainException("provider_statement_unavailable","Provider statement unavailable",503);
             return json.readValue(response.body(),ProviderStatement.class);
@@ -93,6 +99,7 @@ public class ProviderClient {
                     .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("X-Provider-Secret", secret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());

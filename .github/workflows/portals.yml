@@ -1,0 +1,43 @@
+name: Portals
+on:
+  push:
+    paths:
+      - 'apps/**'
+      - 'tests/e2e-ui/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite*.config.*'
+      - 'vitest.config.ts'
+      - 'playwright.config.ts'
+      - '.github/workflows/portals.yml'
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'tests/e2e-ui/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite*.config.*'
+      - 'vitest.config.ts'
+      - 'playwright.config.ts'
+      - '.github/workflows/portals.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, unit test, and build portals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

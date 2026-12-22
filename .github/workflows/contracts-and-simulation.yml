@@ -1,0 +1,33 @@
+name: Contracts and simulation
+on:
+  push:
+    paths:
+      - 'contracts/**'
+      - 'scripts/**'
+      - 'tests/contract/**'
+      - 'docs/engineering/**'
+      - 'services/**/db/migration/**'
+      - '.github/workflows/contracts-and-simulation.yml'
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - 'scripts/**'
+      - 'tests/contract/**'
+      - 'docs/engineering/**'
+      - 'services/**/db/migration/**'
+      - '.github/workflows/contracts-and-simulation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Validate contracts, schemas, migrations, and simulation assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: make contract-test
+      - run: make simulation-test

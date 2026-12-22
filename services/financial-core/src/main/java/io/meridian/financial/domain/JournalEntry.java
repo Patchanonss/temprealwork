@@ -27,8 +27,18 @@ public record JournalEntry(UUID id, UUID paymentId, String currency, List<Postin
     }
 
     public static JournalEntry capture(Payment payment) {
+        return capture(payment, payment.capturedMinor());
+    }
+
+    public static JournalEntry capture(Payment payment, long amountMinor) {
         return new JournalEntry(UUID.randomUUID(), payment.id(), payment.currency(), List.of(
-                new Posting("PROCESSOR_RECEIVABLE", Side.DEBIT, payment.capturedMinor()),
-                new Posting("MERCHANT_PAYABLE:" + payment.merchantId(), Side.CREDIT, payment.capturedMinor())));
+                new Posting("PROCESSOR_RECEIVABLE", Side.DEBIT, amountMinor),
+                new Posting("MERCHANT_PAYABLE:" + payment.merchantId(), Side.CREDIT, amountMinor)));
+    }
+
+    public static JournalEntry reversal(Payment payment, long amountMinor) {
+        return new JournalEntry(UUID.randomUUID(), payment.id(), payment.currency(), List.of(
+                new Posting("MERCHANT_PAYABLE:" + payment.merchantId(), Side.DEBIT, amountMinor),
+                new Posting("PROCESSOR_RECEIVABLE", Side.CREDIT, amountMinor)));
     }
 }

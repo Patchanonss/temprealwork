@@ -13,11 +13,13 @@ make load-test
 
 The contract checker validates OpenAPI and event schema structure and resolves local references. It checks that all numbered SQL migrations are registered in order. Financial-core verifies the applied migration prefix and checksums at startup, rejecting missing history entries, unexpected versions or changes to applied files. Always add a new migration for schema changes and preserve the existing files.
 
-## Readiness and request correlation
+## Readiness, metrics, and distributed tracing
 
-`GET /health` remains a process-level liveness check. `GET /ready` on financial-core checks PostgreSQL connectivity. Gateway readiness additionally checks core readiness and reporting-worker HTTP health with a three-second total upstream deadline. A failure returns HTTP 503. These endpoints expose no credentials or financial data.
+`GET /health` remains a process-level liveness check. `GET /ready` checks PostgreSQL connectivity on all four Java services, provider storage on `provider-gateway`, and upstream readiness on `merchant-gateway` with a three-second deadline. A failure returns HTTP 503.
 
-The gateway assigns or accepts a constrained `X-Request-Id` and forwards it to financial-core. Both services log the request ID, final HTTP status and elapsed milliseconds. Core logs also include the matched route template. Search the logs with a request ID from a response to correlate gateway and core activity. Request credentials, bodies and query parameters are excluded from these request logs.
+All eight services expose `GET /metrics` in Prometheus text exposition format (`text/plain; version=0.0.4; charset=utf-8`), reporting `meridian_service_info`, `meridian_http_requests_total`, `meridian_http_request_duration_seconds` histograms, `meridian_http_requests_in_flight`, and JVM/Go runtime gauges (`financial-core` additionally exports `meridian_queue_depth` and `meridian_queue_oldest_pending_age_seconds`).
+
+Every service accepts or creates both `X-Request-Id` and W3C `traceparent` (`00-<trace-id>-<span-id>-<flags>`), preserving the upstream `trace-id` while rotating `span-id`, forwarding `traceparent` across outbound HTTP and Kafka outbox headers, and logging `request_id`, `trace_id`, and `span_id` without exposing credentials, bodies, or query strings.
 
 ## Inspect outstanding work
 
@@ -26,7 +28,7 @@ curl -fsS http://127.0.0.1:8083/ops/v1/operational-health \
   -H "X-Ops-Secret: ${OPS_SECRET:-local-ops-secret}"
 ```
 
-The operations-only response contains migration versions and SHA-256 checksums, and counts of outstanding payment commands, pending money movements, open webhook deliveries, due commands, dead deliveries and expired webhook leases. Counts come from a read-only consistent PostgreSQL snapshot. A growing due-command count indicates that external outcomes or recovery require investigation. Dead webhook deliveries require review and may be replayed through the Phase 4 workflow. An expired lease is recoverable by the notification worker.
+The operations-only response contains migration versions and SHA-256 checksums, counts of outstanding payment commands, pending money movements, open webhook deliveries, due commands, dead deliveries, expired webhook leases, and Kafka outbox counts, plus `oldestPendingAgeSeconds` (`OPS-701`) reporting the aggregate age in seconds of the oldest pending item per durable queue (`null` when empty, with zero merchant PII). Counts and ages come from a single read-only `REPEATABLE READ` PostgreSQL snapshot. A growing due-command count or rising oldest-pending age indicates that external outcomes or recovery require investigation. Dead webhook deliveries require review and may be replayed through the Phase 4 workflow. An expired lease is recoverable by the notification worker.
 
 ## Synthetic load
 
@@ -48,7 +50,17 @@ python3 scripts/verify_restart.py -- docker compose -f infrastructure/compose/co
 
 The script waits for readiness, creates a synthetic merchant, records the migration checksums, initiates a payment authorization with a simulated unknown provider outcome, invokes the supplied restart command, and verifies the persisted values and automatic command recovery. It then replays the same command identity. Existing payment and movement integration scenarios cover additional unknown provider outcomes.
 
-For disaster recovery of the native simulator, stop the isolated stack before taking a coordinated backup of its PostgreSQL data and provider state. Copy the selected `.local/<state>/` directory into a separate backup location while all processes are stopped. To rehearse restoration, copy the backup into a new, empty repository-local state directory and start `make local` with `MERIDIAN_LOCAL_STATE` set to that directory and unused ports. Verify readiness, migration history, financial constraints and representative merchant records. Retain the original data directory. A coordinated snapshot keeps simulated provider command identities aligned with the financial database.
+For disaster recovery of the native simulator, stop the isolated stack before taking a coordinated backup of its PostgreSQL data and provider state. Use the automated restore rehearsal CLI (`OPS-702`) with caller-selected disposable directories and unused ports:
+
+```sh
+python3 scripts/restore_rehearsal.py \
+  --source-state .local/source \
+  --backup-dir .local/backup-rehearsal \
+  --restore-state .local/restore-rehearsal \
+  --merchant-id <known-merchant-id>
+```
+
+The rehearsal CLI verifies that the source PostgreSQL cluster is stopped (rejecting an active `postmaster.pid`), copies PostgreSQL data and `provider-state.json` together with a SHA-256 manifest, preserves the source directory untouched, boots the restored stack on isolated ports, and verifies migration history, the known merchant, provider readiness, and all SQL ledger/settlement constraints before shutting the rehearsal stack down cleanly. Use `--dry-run` to validate coordinated copy and checksum integrity without launching services.
 
 ## Security checks
 

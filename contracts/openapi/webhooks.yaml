@@ -64,6 +64,18 @@ paths:
       security: [{MerchantBearer: []}]
       parameters:
         - in: query
+          name: status
+          schema: {type: string, enum: [QUEUED, IN_FLIGHT, RETRYING, DELIVERED, DEAD, CANCELED]}
+        - in: query
+          name: from
+          schema: {type: string, format: date-time}
+        - in: query
+          name: to
+          schema: {type: string, format: date-time}
+        - in: query
+          name: cursor
+          schema: {type: string}
+        - in: query
           name: limit
           schema: {type: integer, minimum: 1, maximum: 200, default: 100}
       responses:

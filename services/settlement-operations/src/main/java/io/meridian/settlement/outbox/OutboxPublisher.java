@@ -2,6 +2,7 @@ package io.meridian.settlement.outbox;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.meridian.settlement.operations.TraceContext;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.Logger;
@@ -118,6 +119,7 @@ public class OutboxPublisher {
         record.headers().add(new RecordHeader("x-event-type", event.eventType().getBytes(StandardCharsets.UTF_8)));
         record.headers().add(new RecordHeader("x-correlation-id", event.correlationId().getBytes(StandardCharsets.UTF_8)));
         record.headers().add(new RecordHeader("x-source-service", "settlement-operations".getBytes(StandardCharsets.UTF_8)));
+        record.headers().add(new RecordHeader("traceparent", TraceContext.currentTraceparent().getBytes(StandardCharsets.UTF_8)));
         record.headers().add(new RecordHeader("x-attempt", String.valueOf(event.attemptCount()).getBytes(StandardCharsets.UTF_8)));
     }
 }

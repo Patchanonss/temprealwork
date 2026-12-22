@@ -8,6 +8,9 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +18,13 @@ import java.util.UUID;
 @Repository
 @DependsOn("schemaMigrator")
 public class FinancialStore {
+    public record PaymentRow(Payment payment, Instant createdAt) {}
+    public record PaymentCursor(Instant createdAt, UUID id) {}
+    public record CaptureRecord(UUID id, UUID paymentId, UUID commandId, long amountMinor, String currency,
+                                boolean finalCapture, Instant createdAt) {}
+    public record ScaChallenge(UUID id, UUID paymentId, String merchantId, String method, String status,
+                               Instant createdAt, Instant completedAt) {}
+
     private final JdbcTemplate sql;
     private final ObjectMapper json;
 
@@ -23,10 +33,30 @@ public class FinancialStore {
         this.json = json;
     }
 
+    private static Instant instant(java.sql.ResultSet rs, String col) throws java.sql.SQLException {
+        Timestamp ts = rs.getTimestamp(col);
+        return ts == null ? null : ts.toInstant();
+    }
+
     private final RowMapper<Payment> paymentMapper = (rs, row) -> new Payment(
             rs.getObject("id", UUID.class), rs.getString("merchant_id"), rs.getLong("amount_minor"),
             rs.getString("currency"), rs.getString("scenario"), Payment.Status.valueOf(rs.getString("status")),
-            rs.getLong("authorized_minor"), rs.getLong("captured_minor"));
+            rs.getLong("authorized_minor"), rs.getLong("captured_minor"),
+            rs.getLong("reversed_minor"), instant(rs, "auth_expires_at"),
+            Payment.CaptureMode.valueOf(rs.getString("capture_mode")), rs.getBoolean("sca_required"));
+
+    private final RowMapper<PaymentRow> paymentRowMapper = (rs, row) ->
+            new PaymentRow(paymentMapper.mapRow(rs, row), instant(rs, "created_at"));
+
+    private final RowMapper<CaptureRecord> captureMapper = (rs, row) -> new CaptureRecord(
+            rs.getObject("id", UUID.class), rs.getObject("payment_id", UUID.class),
+            rs.getObject("command_id", UUID.class), rs.getLong("amount_minor"),
+            rs.getString("currency"), rs.getBoolean("final_capture"), instant(rs, "created_at"));
+
+    private final RowMapper<ScaChallenge> scaMapper = (rs, row) -> new ScaChallenge(
+            rs.getObject("id", UUID.class), rs.getObject("payment_id", UUID.class),
+            rs.getString("merchant_id"), rs.getString("method"), rs.getString("status"),
+            instant(rs, "created_at"), instant(rs, "completed_at"));
 
     private <T> Optional<T> first(String query, RowMapper<T> mapper, Object... args) {
         return sql.query(query, mapper, args).stream().findFirst();
@@ -43,19 +73,100 @@ public class FinancialStore {
         return first("SELECT * FROM payment WHERE merchant_id = ? AND id = ?" + (lock ? " FOR UPDATE" : ""), paymentMapper, merchant, id);
     }
 
-    public List<Payment> payments(String merchant,Payment.Status status,int limit) {
-        if (status==null) return sql.query("SELECT * FROM payment WHERE merchant_id=? ORDER BY created_at DESC,id LIMIT ?",paymentMapper,merchant,limit);
-        return sql.query("SELECT * FROM payment WHERE merchant_id=? AND status=? ORDER BY created_at DESC,id LIMIT ?",paymentMapper,merchant,status.name(),limit);
+    public List<Payment> payments(String merchant, Payment.Status status, int limit) {
+        return paymentsPage(merchant, status, null, null, null, limit).stream().map(PaymentRow::payment).toList();
+    }
+
+    public List<PaymentRow> paymentsPage(String merchant, Payment.Status status, Instant from, Instant to,
+                                         PaymentCursor cursor, int limit) {
+        StringBuilder query = new StringBuilder("SELECT * FROM payment WHERE merchant_id=?");
+        List<Object> params = new ArrayList<>();
+        params.add(merchant);
+        if (status != null) {
+            query.append(" AND status=?");
+            params.add(status.name());
+        }
+        if (from != null) {
+            query.append(" AND created_at>=?");
+            params.add(Timestamp.from(from));
+        }
+        if (to != null) {
+            query.append(" AND created_at<?");
+            params.add(Timestamp.from(to));
+        }
+        if (cursor != null) {
+            query.append(" AND (created_at, id) < (?, ?)");
+            params.add(Timestamp.from(cursor.createdAt()));
+            params.add(cursor.id());
+        }
+        query.append(" ORDER BY created_at DESC, id DESC LIMIT ?");
+        params.add(limit);
+        return sql.query(query.toString(), paymentRowMapper, params.toArray());
+    }
+
+    public List<Payment> findExpiredAuthorized(int limit) {
+        return sql.query("""
+                SELECT * FROM payment
+                WHERE status='AUTHORIZED' AND auth_expires_at IS NOT NULL AND auth_expires_at <= now()
+                ORDER BY auth_expires_at ASC, id ASC
+                LIMIT ?
+                """, paymentMapper, limit);
     }
 
     public void insert(Payment p) {
-        sql.update("INSERT INTO payment(id, merchant_id, amount_minor, currency, scenario, status) VALUES (?,?,?,?,?,?)",
-                p.id(), p.merchantId(), p.amountMinor(), p.currency(), p.scenario(), p.status().name());
+        sql.update("""
+                INSERT INTO payment(id, merchant_id, amount_minor, currency, scenario, status,
+                                    reversed_minor, auth_expires_at, capture_mode, sca_required)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+                """,
+                p.id(), p.merchantId(), p.amountMinor(), p.currency(), p.scenario(), p.status().name(),
+                p.reversedMinor(), p.authExpiresAt() == null ? null : Timestamp.from(p.authExpiresAt()),
+                p.captureMode().name(), p.scaRequired());
     }
 
     public void update(Payment p) {
-        sql.update("UPDATE payment SET status=?, authorized_minor=?, captured_minor=?, updated_at=now() WHERE id=?",
-                p.status().name(), p.authorizedMinor(), p.capturedMinor(), p.id());
+        sql.update("""
+                UPDATE payment
+                SET status=?, authorized_minor=?, captured_minor=?, reversed_minor=?, auth_expires_at=?, updated_at=now()
+                WHERE id=?
+                """,
+                p.status().name(), p.authorizedMinor(), p.capturedMinor(), p.reversedMinor(),
+                p.authExpiresAt() == null ? null : Timestamp.from(p.authExpiresAt()), p.id());
+    }
+
+    public void insertCapture(UUID paymentId, UUID commandId, String merchantId, long amountMinor,
+                              String currency, boolean finalCapture) {
+        sql.update("""
+                INSERT INTO payment_capture(id, payment_id, command_id, merchant_id, amount_minor, currency, final_capture)
+                VALUES (?,?,?,?,?,?,?) ON CONFLICT (command_id) DO NOTHING
+                """, UUID.randomUUID(), paymentId, commandId, merchantId, amountMinor, currency, finalCapture);
+    }
+
+    public List<CaptureRecord> captures(UUID paymentId) {
+        return sql.query("SELECT * FROM payment_capture WHERE payment_id=? ORDER BY created_at, id",
+                captureMapper, paymentId);
+    }
+
+    public ScaChallenge createScaChallenge(UUID paymentId, String merchantId, String method) {
+        UUID id = UUID.randomUUID();
+        return sql.queryForObject("""
+                INSERT INTO payment_sca_challenge(id, payment_id, merchant_id, method, status)
+                VALUES (?,?,?,?,'PENDING') RETURNING *
+                """, scaMapper, id, paymentId, merchantId, method == null ? "3DS_CHALLENGE" : method);
+    }
+
+    public Optional<ScaChallenge> latestScaChallenge(UUID paymentId) {
+        return first("SELECT * FROM payment_sca_challenge WHERE payment_id=? ORDER BY created_at DESC LIMIT 1",
+                scaMapper, paymentId);
+    }
+
+    public Optional<ScaChallenge> completeScaChallenge(UUID paymentId, String status) {
+        return sql.query("""
+                UPDATE payment_sca_challenge
+                SET status=?, completed_at=now()
+                WHERE id = (SELECT id FROM payment_sca_challenge WHERE payment_id=? AND status='PENDING' ORDER BY created_at DESC LIMIT 1)
+                RETURNING *
+                """, scaMapper, status, paymentId).stream().findFirst();
     }
 
     private RowMapper<PaymentCommand> commandMapper() {

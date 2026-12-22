@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.meridian.financial.domain.DomainException;
 import io.meridian.financial.merchant.Merchant;
+import io.meridian.financial.operations.TraceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -82,6 +83,7 @@ public class MerchantClient {
                     .timeout(Duration.ofSeconds(3))
                     .header("Content-Type", "application/json")
                     .header("X-Internal-Secret", internalSecret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -116,6 +118,7 @@ public class MerchantClient {
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/internal/v1/merchants/" + merchantId))
                     .timeout(Duration.ofSeconds(3))
                     .header("X-Internal-Secret", internalSecret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .GET()
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -165,6 +168,7 @@ public class MerchantClient {
                     .timeout(Duration.ofSeconds(3))
                     .header("Content-Type", "application/json")
                     .header("X-Internal-Secret", internalSecret)
+                    .header("traceparent", TraceContext.currentTraceparent())
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());

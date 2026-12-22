@@ -57,9 +57,26 @@ public class WebhookService {
     }
 
     public List<Delivery> deliveries(String merchant,UUID subscription,int limit) {
+        return deliveries(merchant,subscription,null,null,null,null,limit);
+    }
+
+    public List<Delivery> deliveries(String merchant,UUID subscription,Status status,java.time.Instant from,
+                                     java.time.Instant to,String cursor,int limit) {
         requiredSubscription(merchant,subscription,false);
         if (limit<1 || limit>200) throw invalid("Limit must be 1 through 200");
-        return store.deliveries(subscription,limit);
+        if (from!=null && to!=null && !from.isBefore(to)) throw invalid("'from' must be before 'to'");
+        WebhookStore.DeliveryCursor decoded=null;
+        if (cursor!=null && !cursor.isBlank()) {
+            try {
+                if (cursor.length()>200) throw new IllegalArgumentException();
+                String[] parts=new String(java.util.Base64.getUrlDecoder().decode(cursor),java.nio.charset.StandardCharsets.UTF_8).split("\\|",-1);
+                if (parts.length!=2) throw new IllegalArgumentException();
+                decoded=new WebhookStore.DeliveryCursor(java.time.Instant.parse(parts[0]),UUID.fromString(parts[1]));
+            } catch (RuntimeException e) {
+                throw invalid("Invalid delivery cursor");
+            }
+        }
+        return store.deliveries(subscription,status,from,to,decoded,limit);
     }
 
     public List<Attempt> attempts(String merchant,UUID subscription,UUID delivery) {

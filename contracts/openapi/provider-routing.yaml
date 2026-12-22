@@ -44,6 +44,47 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Route'}
         default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/provider-routes/history:
+    parameters: [{$ref: '#/components/parameters/Merchant'}]
+    get:
+      security: [{OpsSecret: []}]
+      summary: Retrieve provider route change and failover audit history (INT-501)
+      parameters:
+        - in: query
+          name: currency
+          schema: {type: string, pattern: '^[A-Z]{3}$'}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Audit history entries
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/RouteAudit'}}
+        default: {$ref: '#/components/responses/Error'}
+  /ops/v1/merchants/{merchantId}/provider-routing-rules:
+    parameters: [{$ref: '#/components/parameters/Merchant'}]
+    get:
+      security: [{OpsSecret: []}]
+      summary: List active rule-based provider routing rules
+      responses:
+        '200':
+          description: Active routing rules
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/RoutingRule'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      security: [{OpsSecret: []}]
+      summary: Create a priority-ordered routing rule with optional failover provider
+      responses:
+        '201':
+          description: Created routing rule
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RoutingRule'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/merchants/{merchantId}/payments/{id}/provider:
     parameters:
       - {$ref: '#/components/parameters/Merchant'}
@@ -73,7 +114,32 @@ components:
       required: true
       schema: {type: string}
   schemas:
-    Provider: {type: string, enum: [CARD_SIMULATOR, BANK_SIMULATOR]}
+    Provider: {type: string, enum: [CARD_SIMULATOR, BANK_SIMULATOR, WALLET_SIMULATOR]}
+    RoutingRule:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        currency: {type: string}
+        priority: {type: integer}
+        minAmountMinor: {type: integer, format: int64}
+        maxAmountMinor: {type: integer, format: int64, nullable: true}
+        primaryProvider: {$ref: '#/components/schemas/Provider'}
+        fallbackProvider: {$ref: '#/components/schemas/Provider', nullable: true}
+        enabled: {type: boolean}
+    RouteAudit:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchantId: {type: string}
+        currency: {type: string}
+        action: {type: string, enum: [ROUTE_CONFIGURED, RULE_CREATED, RULE_DELETED, FAILOVER_APPLIED]}
+        previousProvider: {$ref: '#/components/schemas/Provider', nullable: true}
+        newProvider: {$ref: '#/components/schemas/Provider'}
+        fallbackProvider: {$ref: '#/components/schemas/Provider', nullable: true}
+        revision: {type: integer, nullable: true}
+        actor: {type: string}
+        createdAt: {type: string, format: date-time}
     Route:
       type: object
       properties:

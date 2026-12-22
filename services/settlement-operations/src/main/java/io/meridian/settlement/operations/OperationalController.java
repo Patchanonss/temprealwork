@@ -13,15 +13,24 @@ import java.util.Map;
 public class OperationalController {
     private final JdbcTemplate jdbc;
     private final OutboxStore outbox;
+    private final PrometheusMetrics metrics;
 
-    public OperationalController(JdbcTemplate jdbc, OutboxStore outbox) {
+    public OperationalController(JdbcTemplate jdbc, OutboxStore outbox, PrometheusMetrics metrics) {
         this.jdbc = jdbc;
         this.outbox = outbox;
+        this.metrics = metrics;
     }
 
     @GetMapping("/health")
     public Map<String, String> health() {
         return Map.of("status", "UP", "service", "settlement-operations");
+    }
+
+    @GetMapping(value = "/metrics", produces = PrometheusMetrics.CONTENT_TYPE)
+    public ResponseEntity<String> metrics() {
+        return ResponseEntity.ok()
+                .header("Content-Type", PrometheusMetrics.CONTENT_TYPE)
+                .body(metrics.render());
     }
 
     @GetMapping("/ready")
