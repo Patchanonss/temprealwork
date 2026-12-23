@@ -81,4 +81,15 @@ class PaymentPhase9Test {
         assertTrue(ProviderRoute.Provider.WALLET_SIMULATOR.supports("AUD"));
         assertFalse(ProviderRoute.Provider.WALLET_SIMULATOR.supports("ZZZ"));
     }
+
+    @Test
+    void authExpiresAtTruncatesSubMicrosecondNanosToMatchPostgresTimestamptz() {
+        Instant nanos = Instant.parse("2026-12-29T16:15:40.123456789Z");
+        Payment created = new Payment(UUID.randomUUID(), "m1", 1000, "USD", "APPROVE",
+                Status.CREATED, 0, 0, 0, nanos, CaptureMode.SINGLE, false);
+        assertEquals(Instant.parse("2026-12-29T16:15:40.123456Z"), created.authExpiresAt());
+
+        Payment authorized = created.apply(Operation.AUTHORIZE, 1000, Outcome.APPROVED, false, nanos);
+        assertEquals(Instant.parse("2026-12-29T16:15:40.123456Z"), authorized.authExpiresAt());
+    }
 }

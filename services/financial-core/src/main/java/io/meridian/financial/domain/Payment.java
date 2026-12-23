@@ -1,6 +1,7 @@
 package io.meridian.financial.domain;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 public record Payment(UUID id, String merchantId, long amountMinor, String currency,
@@ -21,6 +22,7 @@ public record Payment(UUID id, String merchantId, long amountMinor, String curre
 
     public Payment {
         if (captureMode == null) captureMode = CaptureMode.SINGLE;
+        if (authExpiresAt != null) authExpiresAt = authExpiresAt.truncatedTo(ChronoUnit.MICROS);
         if (amountMinor <= 0 || authorizedMinor < 0 || capturedMinor < 0 || reversedMinor < 0
                 || capturedMinor > authorizedMinor || authorizedMinor > amountMinor
                 || reversedMinor > capturedMinor) {
